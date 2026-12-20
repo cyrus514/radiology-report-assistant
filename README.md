@@ -1,22 +1,24 @@
 # Radiology Report Writer
 
-A web page that turns a radiologist's dictation, in French or English, into a formal report ready to copy.
+Dictate in French or English and review a draft report before copying it. In a Claude artifact the page can use Claude for speech recognition and writing. Without Claude, it formats typed or pasted text and expands some abbreviations. It can't translate, write a conclusion or check recommendations in that mode.
 
-It runs as a Claude artifact: the page asks Claude, on the reader's own account, to write the report. Opened anywhere else it still loads, but only does basic formatting.
+Leave out patient identifiers. Claude receives speech when you use its microphone, and the dictation and answers when you ask it to write. The page saves form text and choices in browser storage when available. **Clear** cancels writing, clears the text and resets the template. It keeps both languages, wording and the choices about normal statements and recommendations. Never put patient information in this repository.
 
 ## Dictating
 
-Choose the spoken language (French by default) and press **Dictate** beside the box you want to fill. Open the separate fields to dictate just the conclusion. Press either button to stop. Claude turns speech into text. Where dictation isn't available, the button focuses the box and explains the other ways to dictate, such as Windows+H. The spoken language is saved separately from the report language.
+1. Clear the example or previous draft. Choose the spoken language (French by default) separately from the report language (English by default).
+2. Press **Dictate** beside **Exam, findings and conclusion**. To dictate a separate **Conclusion**, open the separate fields. Press either microphone button to stop. If the service is unavailable, type, paste or use Windows+H on Windows.
+3. Check the transcript. The main box needs text even if you use the separate fields. **Write report** waits for the last words. If it can't confirm dictation has ended, check the text and try again.
 
 ## How it works
 
-1. **Match.** `matcher.js` finds the closest templates from the words of the dictation. This happens in the page.
-2. **Write.** `report.js` sends Claude the dictation with up to six templates. If one fits, its order is followed. If none does, the common parts of the closest ones are combined, and the page says which.
-3. **Ask.** If the dictation is contradictory or unfinished, Claude asks up to three questions instead of writing.
-4. **Review recommendations.** By default Claude compares dictated recommendations with up to 12 matching rules. A clear difference is flagged for review and the dictated advice stands. Claude can add up to two short recommendations per report when they matter. Turn the option off to keep only dictated advice. Basic formatting doesn't check or add recommendations.
-5. **Check and copy.** The page warns about numbers, sides and recommendations that don't match the dictation. New recommendations have a dotted underline. Review their sources above the report or remove a sentence there. Copy includes the remaining sentences as plain text. The links and checks stay on the page.
+- The page matches templates locally. You can choose one. If nothing matches, it can ask Claude to pick up to four from the list of titles. The writing request includes up to six templates. Claude can combine them, use the usual order if none is available, or ask up to three questions about essential missing or conflicting details.
+- Normal statements for structures you didn't mention are off by default. Turn them on and each one is listed for you to check.
+- Claude is asked to keep dictated facts and advice. By default it compares advice with up to 12 matching rules and flags clear differences. It may add up to two important recommendations per report, one short sentence each, without citations. Turn the option off to skip guidance and additions.
+- The page checks for possible changes to numbers, sides and advice. It underlines declared additions it can match to whole sentences. Review their basis or use **Remove** above the report. If more than two are marked in one report, remove the excess or rewrite before copying. **Copy report** includes the remaining sentences as plain text and leaves out checks and source links. Rewrite after changing the dictation or report settings.
+- Word matching can retrieve unrelated rules or miss relevant ones. Checks can miss errors and flag correct wording. Review every fact and recommendation before signing.
 
-Open **Follow-up guidance** below the templates to review the rules. Edit `library/recommendations.txt` with one rule per line in the form `id|title|triggers|guidance|basis|source keys`. Separate alternatives with `;` and join required word starts with `+`. Triggers hold letters and digits only. Matching ignores accents and case. Source keys are comma-separated and refer to `library/guides.txt`. See [NOTICE.md](NOTICE.md) for the basis of each rule.
+Open **Follow-up guidance** below the templates to read the rules. The first lines of `library/recommendations.txt` and `library/guides.txt` explain how to edit them. See [NOTICE.md](NOTICE.md) for sources and limits.
 
 ## Files
 
@@ -26,25 +28,22 @@ Open **Follow-up guidance** below the templates to review the rules. Edit `libra
 | `text.js` | cleaning text and reading numbers, shared by the files below |
 | `matcher.js`, `report.js` | matching, the request to Claude, reading and checking the answer |
 | `library/` | the templates, matching words, follow-up rules and sources, as text files to edit |
-| `data/` | built from `library/` by `build.ps1`; don't edit by hand |
+| `data/` | generated from `library/` by `build.ps1` |
 | `build.ps1`, `serve.ps1` | rebuild `data/`, and a small local server for trying the page |
 | `test/` | checks, with invented dictations only |
 | `NOTICE.md` | where the templates and rules come from |
 
 ## Working on it
 
+Run these from the repository root in Windows PowerShell with Node.js on PATH. No packages are needed.
+
 ```powershell
-.\build.ps1                # rebuild data/ after editing library/
-.\serve.ps1                # then open http://localhost:8765/ and http://localhost:8765/test/
-node test/run.js           # the same checks as /test/, without a browser, plus this file's links and file names
-# Open http://localhost:8765/test/page.html for page tests with a stand-in for Claude.
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\test\build.ps1
+node test/run.js
+powershell -NoProfile -ExecutionPolicy Bypass -File .\serve.ps1
 ```
 
-Commit `data/` together with the `library/` change it comes from. Each pull request runs the same checks, and fails when `data/` is out of date.
+The server stays open until you press Ctrl+C. Open [the page](http://localhost:8765/), [the shared checks](http://localhost:8765/test/) or [page tests with a stand-in for Claude](http://localhost:8765/test/page.html). The Node runner also checks local file names and links in both documentation files.
 
-## Limits
-
-- The templates have not been reviewed by RSNA, the ACR or any other body. See [NOTICE.md](NOTICE.md) for where each comes from.
-- Guidance is selective. Word matching can miss findings or retrieve rules that don't apply. The automatic checks compare numbers, sides and recommendations, and can miss a change in meaning. Review every report and recommendation before signing.
-- Leave names, file numbers and other patient identifiers out of a dictation. It is sent to Claude.
-- Never put patient information in this repository.
+Commit generated data with its library changes. Pull requests and pushes to main run the Node, Chrome and Windows build checks and compare generated data with Git.

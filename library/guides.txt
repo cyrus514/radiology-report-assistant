@@ -1,3 +1,5 @@
+# key|label|https link
+# Use the exact key in templates and rules. For an ACR document only, use acr followed by its number as the key and acr as the link.
 acr2|ACR: image-guided drainage and aspiration|acr
 acr3|ACR: image-guided needle biopsy|acr
 acr4|ACR: MRI of the adult spine|acr

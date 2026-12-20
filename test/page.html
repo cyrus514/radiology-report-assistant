@@ -12,7 +12,7 @@
 <ul id="fails"></ul>
 <iframe id="page" title="Page under test"></iframe>
 <script>
-const frame = document.getElementById("page"), fails = []; let total = 0;
+const fails = []; let frame = document.getElementById("page"), total = 0;
 const check = (name, ok, detail) => { total++; if (!ok) fails.push(name + (detail ? ": " + detail : "")); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(test, name) { for (let i = 0; i < 100; i++) { if (test()) return true; await wait(50); } check(name, false, "timed out"); return false; }
@@ -41,6 +41,8 @@ async function open(script, extra) {
   };
   window.stubClaude = script ? { use: (name) => x.hang ? new Promise(() => {}) : Promise.resolve(name === "sample" ? sample : name === "dictation" ? x.dictation || null : null) } : undefined;
   if (x.saved) window.stubClaude.hot = { data: x.saved };
+  // A fresh frame each time. Timers left by the previous page would otherwise act on this one.
+  const fresh = frame.cloneNode(); frame.replaceWith(fresh); frame = fresh;
   const d = frame.contentDocument; d.open();
   d.write(html.replace("<head>", "<head><base href=\"" + new URL("../", location.href) + "\"><script>Object.defineProperty(window, 'localStorage', { value: parent.testStorage }); window.claude = parent.stubClaude<\/script>"));
   d.close();
@@ -51,6 +53,7 @@ async function open(script, extra) {
 
 (async () => {
   let p = await open(async () => REPORT);
+  check("the example does not assume a contrast route", !/intravenous/i.test(p.$("report").textContent));
   check("starts with the example", p.$("chip").textContent === "Example");
   p.type("IRM du genou gauche. Déchirure complexe de la corne postérieure du ménisque interne. Épanchement léger.");
   await until(() => /MRI knee/.test(p.$("closest").textContent), "shows the closest template");
@@ -142,6 +145,7 @@ async function open(script, extra) {
   p = await open(null);
   p.type("CT chest. small R eff"); p.$("go").click();
   await until(() => p.$("chip").textContent === "Basic format", "falls back without Claude");
+  check("basic explains abbreviation expansion", /abbreviation/.test(p.$("basic-note").textContent));
   check("basic format spells out abbreviations", p.$("report").textContent.includes("CT chest. small right effusion."), p.$("report").textContent);
   p.$("lib-q").value = "genou"; p.$("lib-q").dispatchEvent(new frame.contentWindow.Event("input"));
   check("library search works in French", /MRI knee/.test(p.$("lib-list").textContent) && !/MRI brain/.test(p.$("lib-list").textContent));
@@ -349,7 +353,7 @@ async function open(script, extra) {
   p.$("added").querySelectorAll("button")[1].click();
   check("Remove drops empty list item", !p.$("report").querySelector("ol") && !/surgical/.test(p.$("report").textContent));
   p.$("added").querySelector("button").click(); p.$("copy").click();
-  check("Remove keeps finding and updates copy", copied.endsWith("Gallbladder polyp.") && !copied.includes(sentence) && p.$("added").hidden && /No recommendation added\./.test(p.$("basis").textContent));
+  check("Remove keeps finding and updates copy", copied.endsWith("Gallbladder polyp.") && !copied.includes(sentence) && p.$("added").hidden && /No recommendations marked as added\./.test(p.$("basis").textContent));
   p.$("recommendations").click();
   check("recommendation choice makes report stale", !p.$("stale").hidden && p.$("copy").disabled);
   frame.contentWindow.dispatchEvent(new frame.contentWindow.Event("pagehide"));
@@ -367,6 +371,133 @@ async function open(script, extra) {
   check("unsupported interval flagged", /11/.test(p.$("flag-list").textContent));
   p.$("added-list").querySelector("button").click();
   check("Remove clears only the related warning", p.$("flag-list").textContent === "Verify wording." && !p.$("report").textContent.includes(interval));
+
+  p = await open(async () => REPORT, { draft: { findings: "MRI knee.", normals: true, language: "old", style: "unknown" } });
+  check("an old draft keeps its choices and drops unknown ones", p.$("normals").checked && p.$("language").value === "en" && p.$("style").value === "standard");
+  p.$("go").click(); await until(() => p.calls.length, "writes from the old draft");
+  check("normal statements are requested when chosen", p.calls[0].prompt.includes("Add the standard normal"));
+  p.$("clear").click(); await wait(180);
+  check("Clear cancels an active request and clears the draft", !p.$("findings").value && !p.$("go").disabled && p.$("copy").disabled &&
+    !JSON.parse(testStorage.getItem("rrw-draft-v1")).findings && !p.$("chip").textContent);
+
+  p = await open(async () => REPORT, { dictation: slow });
+  p.type("MRI knee."); p.$("mic").click(); p.$("go").click(); p.$("clear").click(); p.type("MRI ankle."); await wait(280);
+  check("Clear during Write discards pending words and the old report", p.$("findings").value === "MRI ankle." && !p.calls.length && !p.$("go").disabled);
+
+  let allowStart, listening, stopCalls;
+  const delayed = Object.assign({}, speech, {
+    start() {
+      listening = false; stopCalls = 0;
+      return new Promise((ok) => { allowStart = () => { listening = true; speech.state({ state: "listening" }); ok(); }; });
+    },
+    stop() {
+      if (!listening) return;
+      stopCalls++; listening = false;
+      speech.final({ text: "last words" }); speech.state({ state: "idle", reason: "stopped" });
+    }
+  });
+  p = await open(async () => REPORT, { dictation: delayed });
+  p.type("MRI knee."); p.$("mic").click(); p.$("go").click(); await wait(20); allowStart(); await wait(250);
+  check("Write during start waits until the mic can stop", !listening && stopCalls === 1 && p.calls[0] && p.calls[0].prompt.includes("last words"));
+  p = await open(async () => REPORT, { dictation: delayed });
+  p.$("mic").click(); p.$("clear").click(); await wait(20); allowStart(); await wait(60);
+  check("Clear during start still stops the mic", !listening && stopCalls === 1 && !p.$("findings").value && !p.$("go").disabled);
+  p = await open(async () => REPORT, { dictation: refused });
+  p.type("MRI knee."); p.$("mic").click(); p.$("go").click();
+  refused.state({ state: "idle" }); await wait(15); refused.no({ code: "not_granted" }); await wait(200);
+  check("idle before a refused start must not submit old text", !p.calls.length && !p.$("go").disabled && /Permissions/.test(p.$("status").textContent));
+  p = await open(async () => REPORT, { dictation: refused });
+  p.$("mic").click(); refused.state({ state: "idle" }); p.$("clear").click(); await wait(10); refused.no({ code: "not_granted" }); await wait(10);
+  check("late refusal after Clear stays cleared", !p.$("status").textContent);
+  p.$("mic").click(); refused.state({ state: "idle" }); refused.no({ code: "unexpected" }); await wait(10);
+  check("even an unfamiliar refusal after idle is explained", !!p.$("status").textContent);
+
+  p = await open(async () => REPORT, { dictation: badStop });
+  p.$("mic").click(); p.$("mic").click(); await wait(50);
+  check("failed manual stop is visible", /microphone|last words/i.test(p.$("status").textContent));
+  let rejectFirst, session = 0;
+  const staleStop = Object.assign({}, speech, {
+    start() { session++; speech.state({ state: "listening" }); },
+    stop() {
+      if (session === 1) {
+        speech.state({ state: "idle", reason: "stopped" });
+        return new Promise((_, no) => { rejectFirst = no; });
+      }
+      setTimeout(() => { speech.final({ text: "latest final" }); speech.state({ state: "idle", reason: "stopped" }); }, 50);
+    }
+  });
+  p = await open(async () => REPORT, { dictation: staleStop });
+  p.type("MRI knee."); p.$("mic").click(); p.$("mic").click(); await wait(10);
+  p.$("mic-impression").click(); p.$("go").click(); await wait(10); rejectFirst(); await wait(220);
+  check("an old stop failure cannot cancel a later stop", p.calls[0] && p.calls[0].prompt.includes("latest final"));
+
+  p = await open(async () => REPORT, { saved: { form: { findings: "MRI ankle." }, view: { ...oldView, from: "" } } });
+  check("a restored report without an input signature cannot be copied", p.$("copy").disabled);
+  const restored = { ...oldView, said: "MRI knee.", reports: [{ findings: [], impression: ["Tear. MRI of the left hip recommended."], uses: [],
+    added: [{ id: "practice", text: "MRI of the left hip recommended." }] }] };
+  p = await open(async () => REPORT, { saved: { form: { findings: "MRI knee." }, view: restored } });
+  check("restored additions are checked under current rules", /left/.test(p.$("flag-list").textContent));
+  p.$("added").querySelector("button").click();
+  check("restored addition removable without a saved checklist", p.$("report").textContent.includes("Tear.") && !p.$("report").textContent.includes("hip") && p.$("flags").hidden);
+  p = await open(async () => reply, { draft: { findings: "Abdominal ultrasound. 3 mm gallbladder polyp.", recommendations: false } });
+  p.$("go").click(); await until(() => !p.$("go").disabled, "unexpected addition with option off");
+  check("flag unexpected additions when off", /turned off/.test(p.$("flag-list").textContent));
+  p = await open(async () => "@@REPORT\n@@IMPRESSION\n- Repeat CT.\n@@ADDED\npractice | Repeat CT.\n@@END");
+  p.type("CT chest."); p.$("go").click(); await until(() => !p.$("go").disabled, "only an addition");
+  p.$("added").querySelector("button").click();
+  check("Remove cannot leave a copyable blank report", p.$("copy").disabled);
+
+  p = await open(async () => REPORT, { dictation: delayed });
+  p.$("mic").click(); p.$("clear").click(); await wait(5200); allowStart(); await wait(60);
+  check("a start confirmed after the Clear timeout still stops", !listening && !p.$("findings").value && !p.$("go").disabled);
+
+  p = await open(async () => REPORT, { draft: { findings: "MRI knee.", template: "missing-template" } });
+  check("missing draft template does not leave a phantom choice", !p.$("template").value);
+  p = await open(async () => REPORT, { saved: { form: { findings: "MRI knee.", template: "missing-template" },
+    view: { ...oldView, from: JSON.stringify(["", "", "", "", "MRI knee.", "", "en", "standard", false, "missing-template"]) } } });
+  check("missing saved template makes the restored view stale as soon as the library loads", p.$("copy").disabled && !p.$("stale").hidden);
+
+  p = await open(async () => REPORT.replace("- Mild effusion.", "- Recommend biopsy."));
+  p.type("MRI knee. Tear."); p.$("go").click(); await until(() => !p.$("go").disabled, "checks undeclared advice");
+  check("undeclared advice is not called absent", /declared/.test(p.$("flag-list").textContent) && !/No recommendation added/.test(p.$("basis").textContent));
+
+  p = await open(async () => REPORT, { dictation: refused });
+  p.type("CT chest."); p.$("mic").click(); p.$("go").click(); refused.state({ state: "idle" }); refused.no({ code: "not_granted" }); await wait(30);
+  check("refusal and idle in the same turn keep the specific error", /Permissions/.test(p.$("status").textContent) && !p.calls.length);
+
+  p = await open(async () => reply);
+  p.type("Abdominal ultrasound. 3 mm gallbladder polyp. " + sentence); p.$("go").click();
+  await until(() => !p.$("go").disabled, "dictated sentence mislabelled as added");
+  check("the model cannot mark a verbatim dictated recommendation for removal", !p.$("added-list").textContent.includes(sentence) && !!p.$("flag-list").textContent);
+  p.$("added-list").querySelector("button").click();
+  check("removing the real addition preserves the dictated one", p.$("report").textContent.includes(sentence) && !p.$("report").textContent.includes("surgical"));
+
+  const quiet = Object.assign({}, speech, {
+    start() { listening = true; },
+    stop() { listening = false; speech.state({ state: "idle", reason: "stopped" }); }
+  });
+  p = await open(async () => REPORT, { dictation: quiet });
+  p.$("mic").click(); await wait(20); p.$("mic").click(); await wait(20);
+  check("a resolved start can be stopped without a listening event", !listening && p.$("mic-label").textContent === "Dictate");
+
+  const early = Object.assign({}, delayed, { start() { delayed.start(); } });
+  p = await open(async () => REPORT, { dictation: early });
+  p.type("MRI knee."); p.$("mic").click(); p.$("clear").click(); await wait(30); allowStart(); await wait(60);
+  check("a premature start resolution cannot leave a cleared mic on", !listening && !p.$("go").disabled && !p.$("findings").value);
+
+  p = await open(async () => reply.replace("@@ADDED", "- MRI recommended.\n@@ADDED\n- practice | MRI recommended."));
+  p.type("Abdominal ultrasound. Gallbladder polyp."); p.$("go").click(); await until(() => !p.$("go").disabled, "over the addition limit");
+  check("an over-limit report cannot be copied", p.$("copy").disabled && /More than 2/.test(p.$("flag-list").textContent));
+  p.$("added-list").querySelector("button").click();
+  check("removing the extra recommendation releases copy", !p.$("copy").disabled && !/More than 2/.test(p.$("flag-list").textContent));
+
+  const silentStop = Object.assign({}, slow, { stop: async () => { await wait(90); slow.state({ state: "idle", reason: "stopped" }); } });
+  p = await open(async (_, opts, n) => n === 1 ? "@@QUESTIONS\n- Which side?\n@@END" : REPORT, { dictation: silentStop });
+  p.type("MRI knee."); p.$("go").click(); await until(() => !p.$("questions").hidden, "question before delayed final");
+  p.$("q0").value = "left"; input("q0"); p.$("mic").click(); p.$("answer").click();
+  p.$("q0").value = "right"; input("q0"); await wait(250);
+  check("a changed answer stops a pending request", p.calls.length === 1 && p.$("q0").value === "right" && !p.$("go").disabled);
+
   frame.contentWindow.document.documentElement.scrollTop = 0;
   check("no sideways scrolling", frame.contentDocument.documentElement.scrollWidth <= frame.contentDocument.documentElement.clientWidth);
 })().catch((e) => check("ran to the end", false, e.message || JSON.stringify(e))).then(() => {

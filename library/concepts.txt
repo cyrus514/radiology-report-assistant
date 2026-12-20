@@ -1,4 +1,6 @@
-# concept=word, word, word!   (accents and punctuation are ignored; words match from their start; ! means the whole word only)
+# concept=word, phrase, word!
+# Use the same concept key as in the templates. Accents and case are ignored in matching words.
+# The last word may match the start of a longer word. Add ! to require the whole word.
 aaa=aaa!, aortic aneurysm, anevrisme de l aorte, anevrisme aortique, anevrisme abdominal
 abdomen=abdomen, abdominal, abdomino, kub!, belly
 abi=abi!, ankle brachial, cheville bras, ipscb, indice tibio
