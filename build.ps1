@@ -52,6 +52,28 @@ foreach ($line in Read-Lines (Join-Path $lib 'concepts.txt')) {
 }
 foreach ($c in $conceptsUsed.Keys) { if (-not $known[$c]) { $problems += "concept $c (used by $($conceptsUsed[$c])) is missing from concepts.txt" } }
 
+# ---------- follow-up guidance ----------
+$rules = @(); $ruleIds = @{}
+foreach ($line in Read-Lines (Join-Path $lib 'recommendations.txt')) {
+  $p = $line.Split('|') | ForEach-Object { $_.Trim() }
+  if ($p.Count -ne 6) { $problems += "recommendations.txt: expected 6 fields: $line"; continue }
+  $id, $title, $words, $advice, $basis, $keys = $p
+  if ($id -cnotmatch '^[a-z0-9]+(-[a-z0-9]+)*$' -or $id -eq 'practice' -or $ruleIds[$id]) { $problems += "invalid or duplicate rule id $id" }
+  $ruleIds[$id] = $true
+  if (-not $title -or -not $advice -or $words -notmatch '^[\p{L}\d]+([;+][\p{L}\d]+)*$') { $problems += "$id needs a title, valid triggers and guidance" }
+  if ($basis -cnotmatch '^[GSP]$' -or ($basis -ne 'P' -and -not $keys)) { $problems += "$id needs a valid basis and sources" }
+  $refs = @()
+  if ($keys) {
+    foreach ($key in $keys.Split(',')) {
+      $r = $key.Trim()
+      if (-not $r -or $refs -contains $r) { $problems += "$id has an empty or duplicate source" }
+      $refs += $r; $used[$r] = $id
+    }
+  }
+  $rules += '{"k":' + (Format-Json $id) + ',"t":' + (Format-Json $title) + ',"w":' + (Format-Json $words) + ',"r":' + (Format-Json $advice) + ',"b":' + (Format-Json $basis) + ',"ref":[' + (($refs | ForEach-Object { Format-Json $_ }) -join ',') + ']}'
+}
+if (-not $rules.Count) { $problems += 'No recommendations found' }
+
 # ---------- sources ----------
 $namesFile = Join-Path $lib 'official-names.txt'
 if ($RefreshNames) {
@@ -70,7 +92,9 @@ foreach ($line in Read-Lines $namesFile) {
   else { $label[$k] = "RadElement set: $n"; $url[$k] = 'https://radelement.org/home/sets/set/RDES' + $k.Substring(1) }
 }
 foreach ($line in Read-Lines (Join-Path $lib 'guides.txt')) {
-  $k, $n, $u = $line.Split('|'); $label[$k] = $n
+  $k, $n, $u = $line.Split('|')
+  if ($label[$k] -or -not $k -or -not $n -or ($u -ne 'acr' -and $u -notmatch '^https://\S+$')) { $problems += "invalid or duplicate guide $k" }
+  $label[$k] = $n
   $url[$k] = if ($u -eq 'acr') { 'https://gravitas.acr.org/PPTS/GetDocumentView?docId=' + $k.Substring(3) } else { $u }
 }
 $sources = foreach ($k in $used.Keys | Sort-Object) { if (-not $label[$k]) { $problems += "source $k (used by $($used[$k])) has no label" } else { '{"k":' + (Format-Json $k) + ',"label":' + (Format-Json $label[$k]) + ',"url":' + (Format-Json $url[$k]) + '}' } }
@@ -78,5 +102,6 @@ $sources = foreach ($k in $used.Keys | Sort-Object) { if (-not $label[$k]) { $pr
 if ($problems) { $problems | ForEach-Object { Write-Warning $_ }; throw "$(@($problems).Count) problem(s). Nothing was written." }
 Save-Records 'templates.json' $templates
 Save-Records 'concepts.json' $concepts
+Save-Records 'recommendations.json' $rules
 Save-Records 'sources.json' $sources
 "from an RSNA template: $($levels[1]); guided by a published standard: $($levels[2]); own checklist: $($levels[3])"

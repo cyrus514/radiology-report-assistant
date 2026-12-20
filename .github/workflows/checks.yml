@@ -32,5 +32,7 @@ jobs:
         shell: powershell
         run: |
           .\build.ps1
+          git ls-files --error-unmatch data/recommendations.json
+          if ($LASTEXITCODE) { throw 'Generated recommendations are missing from Git.' }
           git diff --exit-code --stat -- data
           if ($LASTEXITCODE) { throw 'data/ is out of date. Run build.ps1 and commit the result.' }

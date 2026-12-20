@@ -1,7 +1,7 @@
 /* Runs in a browser (test/index.html) and in Node (node test/run.js). All dictations are invented. */
 (function (root) {
   "use strict";
-  function runTests({ templates, concepts, sources, cases, M, R, T }) {
+  function runTests({ templates, concepts, sources, recommendations, cases, M, R, T }) {
     const fails = []; let total = 0;
     const check = (name, ok, detail) => { total++; if (!ok) fails.push(name + (detail ? ": " + detail : "")); };
     const same = (name, got, want) => check(name, JSON.stringify(got) === JSON.stringify(want), "got " + JSON.stringify(got) + ", wanted " + JSON.stringify(want));
@@ -332,6 +332,74 @@
     same("a measurement after a spine level isn't a clock", R.audit(rep("L4-L5 protrusion of 12 mm"), "L4-5: 12 mm protrusion"), []);
     same("a numbered lesion isn't a time", R.audit(rep("Lesion 2 measures 14 mm"), "Lesion 2: 14 mm"), []);
     check("units following a numbered heading still matter", R.audit(rep("Lesion 2: 14 cm"), "Lesion 2: 14 mm").length > 0);
+
+    /* Follow-up guidance */
+    const rules = recommendations, ruleIds = new Set(rules.map((g) => g.k));
+    check("distinct recommendation ids", ruleIds.size === rules.length && rules.length > 0);
+    check("recommendations have a basis and sources", rules.every((g) => g.t && g.r && g.w && /^[GSP]$/.test(g.b) &&
+      (g.b === "P" || g.ref.length) && g.ref.every((k) => keys.has(k))));
+    const matches = (s) => R.guidance(s, rules).map((g) => g.k);
+    const examples = [
+      ["Micropolype vésiculaire de 3 mm.", "3 mm gallbladder micropolyp.", "gallbladder-polyp", "No further imaging follow-up is required.", /≤6 mm.*no further imaging/],
+      ["Nodule pulmonaire spiculé de 12 mm.", "Spiculated lung nodule of 12 mm.", "lung-suspicious", "Recommend PET-CT, tissue sampling and thoracic referral.", /PET-CT.*tissue sampling.*thoracic/],
+      ["Appendicite aiguë.", "Acute appendicitis.", "appendicitis", "Urgent surgical consultation is recommended.", /urgent surgical consultation/],
+      ["Pneumocéphalie avec otomastoïdite.", "Pneumocephalus with otomastoiditis.", "pneumocephalus", "Obtain thin-section temporal bone CT to look for a tegmen tympani defect.", /thin-section CT.*tegmen tympani/]
+    ];
+    examples.forEach(([fr, en, id, sentence, pattern]) => {
+      same("closest guidance in both languages " + id, [matches(fr)[0], matches(en)[0]], [id, id]);
+      const prompt = R.buildPrompt({ findings: fr }, [], { rules });
+      check("guidance for " + id, prompt.includes("FOLLOW-UP GUIDANCE") && prompt.includes("@@ADDED") && prompt.includes(id + " |") && pattern.test(prompt));
+      const added = read("@@IMPRESSION\n- " + en + " " + sentence + "\n@@ADDED\n- " + id + " | " + sentence);
+      same("reads added sentence " + id, added.added, [{ id, text: sentence }]);
+      same("no false flags " + id, R.audit(added, fr, rules), []);
+      check("plain report has only the sentence " + id, R.toPlain([added], "en").endsWith(sentence) && !R.toPlain([added], "en").includes("|"));
+      check("undeclared " + id, R.audit(Object.assign({}, added, { added: [] }), fr, rules).some((s) => /declared/.test(s)));
+    });
+    same("no match within words", matches("pseudoappendicite"), []);
+    same("requires both terms", matches("Otomastoïdite."), []);
+    check("French prefixes fold", matches("Kystes rénaux.").includes("renal-cyst"));
+    same("only the dictated scale", matches("Mammogram of the left breast. BI-RADS 4."), ["birads"]);
+    same("spiculation alone doesn't identify a lung nodule", matches("Breast MRI. Nodule spiculé. BI-RADS 5."), ["birads"]);
+    check("French lobe and spiculation", matches("Nodule spiculé du lobe supérieur droit.")[0] === "lung-suspicious");
+    same("spaced scale category", matches("TR 3."), ["tirads"]);
+    check("scale with punctuation", matches("PI-RADS 4").includes("pirads"));
+    const many = Array.from({ length: 16 }, (_, i) => ({ k: i, w: i === 15 ? "abc+def" : "abc" }));
+    same("at most twelve, strongest first", R.guidance("DEF ABC", many).map((g) => g.k), [15, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    const off = R.buildPrompt({ findings: "Appendicitis.", recommendations: false }, [], { rules });
+    check("off keeps original constraints", !/FOLLOW-UP GUIDANCE|@@ADDED|surgical consultation/.test(off) && off.includes("without new interpretation or advice"));
+    const on = R.buildPrompt(notes, [], { rules, qa: [{ q: "Finding?", a: "Appendicite." }] });
+    check("on includes answers, limits and no conflicting instructions", on.includes("appendicitis |") && on.includes("At most 2") && !on.includes("without new interpretation or advice"));
+    const line = "Contrôle échographique dans 12 mois.";
+    const tagged = "@@REPORT\n@@CONCLUSION\n- Polype. " + line + "\n@@AJOUTS\n- gallbladder-polyp | " + line + "\n@@FIN";
+    for (let i = 1; i < tagged.length; i++) R.parse(tagged.slice(0, i));
+    const polyp = R.parse(tagged).reports[0];
+    same("French additions", polyp.added, [{ id: "gallbladder-polyp", text: line }]);
+    same("rule permits interval", R.audit(polyp, "Polype vésiculaire.", rules), []);
+    const withAdvice = (text, id = "practice") => Object.assign(R.emptyReport(), { impression: ["Nodule. " + text], added: [{ id, text }] });
+    same("side in added sentence excluded", R.audit(withAdvice("Obtain MRI of the left hip."), "", rules), []);
+    same("dictated interval in addition", R.audit(withAdvice("Repeat CT in six months."), "Six mois.", rules), []);
+    check("wrong interval unit", R.audit(withAdvice("Repeat US in 12 weeks.", "gallbladder-polyp"), "", rules).some((s) => /12/.test(s)));
+    check("cannot borrow from another rule", R.audit(withAdvice("Repeat CT in 12 months.", "appendicitis"), "", rules).some((s) => /12/.test(s)));
+    const bad = withAdvice("Repeat CT.", "missing-rule");
+    bad.impression = ["Left mass of 9 mm."];
+    bad.added.push(...polyp.added, ...polyp.added);
+    const warnings = R.audit(bad, "", rules).join(" ");
+    [/Unknown/, /not found in the impression/, /More than 2/, /left/, /9 mm/].forEach((pattern) => check("flag " + pattern, pattern.test(warnings)));
+    ["According to Fleischner.", "Selon la littérature.", "ACR guidelines.", "Per CAR."].forEach((s) => check("reference " + s, R.audit(rep(s), s, rules).length > 0));
+    const imp = (text, said) => R.audit(Object.assign(R.emptyReport(), { impression: [text] }), said, rules);
+    same("dictated recommendation in translation", imp("PET-CT is recommended.", "TEP scan recommandé."), []);
+    same("dictated interval in translation", imp("Repeat ultrasound in 6 months.", "Contrôle échographique dans six mois."), []);
+    same("historical follow-up", imp("Stable nodule on follow-up CT.", "Nodule stable."), []);
+    same("historical repeat exam", imp("Repeat CT shows resolution.", "Résolution au contrôle."), []);
+    same("stability is not advice", imp("Stable at 6 months.", "Stable à six mois."), []);
+    same("suggesting a finding is not advice", imp("Aspect suggérant un kyste.", "Probable cyst."), []);
+    check("no further imaging still counts as advice", imp("No further imaging is needed.", "Polyp.").length === 1);
+    check("one dictated plan does not cover another", imp("Follow-up recommended. Urgent surgical consultation advised.", "Follow-up recommended.").length === 1);
+    same("dictated category is not a citation", imp("BI-RADS 3.", "BI-RADS 3."), []);
+    check("unrelated advice still checked", imp("CT follow-up recommended. Surgical consultation advised.", "Contrôle TDM recommandé.").length === 1);
+    check("undeclared French recommendation", imp("Avis chirurgical urgent.", "Appendicite.").length === 1);
+    const old = rep("Normal."); delete old.added;
+    same("older reports still work", R.audit(old, "Normal.", rules), []);
     return { total, fails };
   }
   root.runTests = runTests;

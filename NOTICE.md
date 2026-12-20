@@ -16,10 +16,22 @@ They were changed: shortened, merged, reworded and translated. RSNA has not revi
 
 RadElement sets (<https://radelement.org/>) are linked as related data elements. They are not complete reports.
 
+## Follow-up guidance
+
+The last two fields of each rule in `library/recommendations.txt` record its basis and any source keys. The links and titles are in `library/guides.txt`. These short paraphrases cover selected situations. Canadian recommendations are preferred where supplied.
+
+| Basis | Meaning |
+| --- | --- |
+| G | Based on a guideline read in full. |
+| S | From a summary of the guideline or linked publication. Details may be incomplete. |
+| P | Usual practice. No guideline is claimed. |
+
+These labels describe the source material used to prepare the rules. They do not certify the generated advice. An additional exam suggested outside the rules is marked as usual practice. Check the source, the clinical context and local standards before accepting a suggestion.
+
 ## Other sources
 
 - RadShare (<https://radshare.net/templates>): used for comparison. Not an independently verified guideline.
 - NDX Imaging (<https://ndximaging.com/radiology-reads/sample-reports/>): sample reports, used as illustrations of layout. No text was copied.
 - Report Radiology (<https://report-radiology.com/>): linked only. Its terms don't allow bulk copying.
 - Society of Interventional Radiology: its report templates may not be modified, so none were used. The procedure templates are original.
-- BI-RADS, LI-RADS, PI-RADS, TI-RADS, O-RADS, Lung-RADS and the other RADS names belong to the American College of Radiology or their own publishers. Only category names are listed, so that a dictated category is worded correctly.
+- BI-RADS, LI-RADS, PI-RADS, TI-RADS, O-RADS, Lung-RADS and the other RADS names belong to the American College of Radiology or their own publishers. Category wording and selected follow-up guidance apply only to categories the radiologist dictated.
