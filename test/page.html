@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Page tests running</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; } iframe { width: 100%; height: 900px; border: 1px solid #999; } li { margin: 4px 0; }</style>
+</head>
+<body>
+<!-- Drives the real page with a stand-in for Claude. Nothing leaves the computer. -->
+<h1 id="sum">Running…</h1>
+<ul id="fails"></ul>
+<iframe id="page" title="Page under test"></iframe>
+<script>
+const frame = document.getElementById("page"), fails = []; let total = 0;
+const check = (name, ok, detail) => { total++; if (!ok) fails.push(name + (detail ? ": " + detail : "")); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(test, name) { for (let i = 0; i < 100; i++) { if (test()) return true; await wait(50); } check(name, false, "timed out"); return false; }
+
+const REPORT = "@@REPORT\n@@USES mr-knee\n@@FIT match\n@@WHY Routine knee MRI\n@@TITLE MRI of the left knee\n@@FINDINGS\nMedial meniscus: Complex tear of the posterior horn, 9 mm.\nJoint fluid: Mild effusion.\n@@IMPRESSION\n- Medial meniscus tear.\n- Mild effusion.\n@@CHECK\n@@END";
+const BLEND = REPORT.replace("mr-knee", "mr-knee, mr-ankle").replace("FIT match", "FIT blend");
+
+/* script(prompt, opts, callNumber) returns the whole answer or throws {code} */
+async function open(script) {
+  localStorage.removeItem("rrw-draft-v1");
+  const html = await (await fetch("../index.html")).text();
+  const calls = [];
+  const sample = async (prompt, opts) => {
+    calls.push({ prompt, opts });
+    const n = calls.length, text = await script(prompt, opts, n);
+    for (let i = 1; i <= 8; i++) {
+      await wait(15);
+      if (opts.signal && opts.signal.aborted) throw { code: "cancelled" };
+      if (opts.onText) opts.onText({ text: text.slice(0, Math.ceil(text.length * i / 8)), delta: "" });
+    }
+    return { text, truncated: false };
+  };
+  window.stubClaude = script ? { use: async (name) => (name === "sample" ? sample : null) } : undefined;
+  const d = frame.contentDocument; d.open();
+  d.write(html.replace("<head>", "<head><base href=\"" + new URL("../", location.href) + "\"><script>window.claude = parent.stubClaude<\/script>"));
+  d.close();
+  const $ = (id) => frame.contentDocument.getElementById(id);
+  await until(() => $("lib-intro") && /adapted from RSNA/.test($("lib-intro").textContent), "library loads");
+  return { $, calls, type: (t) => { $("findings").value = t; $("findings").dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true })); } };
+}
+
+(async () => {
+  let p = await open(async () => REPORT);
+  check("starts with the example", p.$("chip").textContent === "Example");
+  p.type("IRM du genou gauche. Déchirure complexe de la corne postérieure du ménisque interne. Épanchement léger.");
+  await until(() => /MRI knee/.test(p.$("closest").textContent), "shows the closest template");
+  p.$("go").click();
+  await until(() => p.$("chip").textContent === "From your dictation", "writes a report");
+  check("sends the matching template", p.calls[0].prompt.includes("TEMPLATE mr-knee"));
+  check("shows the report", /COMPLEX|Complex tear/.test(p.$("report").textContent) && p.$("report").textContent.includes("IMPRESSION:"));
+  check("flags an invented number", p.$("flag-list").textContent.includes("9"));
+  check("names the template used", p.$("basis").textContent.includes("MRI knee"));
+  check("buttons are back", !p.$("go").disabled && p.$("stop").hidden);
+
+  p = await open(async (prompt, o, n) => (n === 1 ? "@@QUESTIONS\n- Left or right knee?\n@@END" : BLEND));
+  p.type("IRM du genou. Déchirure de 9 mm."); p.$("go").click();
+  await until(() => !p.$("questions").hidden, "asks questions");
+  check("no report while questions are open", p.$("report").hidden && p.$("copy").disabled);
+  p.$("q0").value = "left"; p.$("q0").dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true })); p.$("answer").click();
+  await until(() => p.$("chip").textContent === "Blended", "finishes after the answers");
+  check("sends the answers", p.calls[1].prompt.includes("Q: Left or right knee?\nA: left"));
+  check("says what was blended", p.$("basis").textContent.startsWith("Blended from MRI knee + MRI ankle"));
+  check("an answered side is not flagged", !/left/.test(p.$("flag-list").textContent), p.$("flag-list").textContent);
+
+  p = await open(async (prompt, o, n) => (n === 1 ? "@@QUESTIONS\n- Left or right knee?\n@@END" : n === 2 ? "@@QUESTIONS\n- Size?\n@@END" : REPORT.replace("left", "right")));
+  p.type("IRM du genou."); p.$("go").click();
+  await until(() => !p.$("questions").hidden, "asks a first question");
+  p.$("q0").value = "left"; p.$("q0").dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true })); p.$("answer").click();
+  await until(() => /Size/.test(p.$("q-list").textContent) && !p.$("answer").disabled, "asks a second question");
+  p.$("q0").value = "9 mm"; p.$("q0").dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true })); p.$("answer").click();
+  await until(() => p.$("chip").textContent === "From your dictation", "finishes after two rounds");
+  check("keeps the first answer", p.calls[2].prompt.includes("A: left") && p.calls[2].prompt.includes("A: 9 mm"));
+  check("flags a side that contradicts the answer", /says right/.test(p.$("flag-list").textContent));
+
+  p = await open(async (prompt, o, n) => { if (n === 1) throw { code: "rate_limited" }; return REPORT; });
+  p.type("IRM du genou gauche normale."); p.$("go").click();
+  await until(() => /Too many requests/.test(p.$("status").textContent), "explains an error");
+  check("keeps the earlier view after an error", p.$("chip").textContent === "Example");
+  p.$("go").click(); await wait(20); p.$("stop").click();
+  await until(() => p.$("status").textContent === "Stopped.", "can be stopped");
+
+  p = await open(async () => "Sorry, here is your report");
+  p.type("IRM du genou gauche normale."); p.$("go").click();
+  await until(() => /wrong shape/.test(p.$("status").textContent), "refuses an answer in the wrong shape");
+
+  p = await open(async (prompt, o) => (o.modelTier === "quick" ? "mr-knee, nonsense" : REPORT));
+  p.type("xyz abc"); p.$("go").click();
+  await until(() => p.calls.length === 2, "asks Claude to pick when nothing matches");
+  check("uses the picked template", p.calls[1] && p.calls[1].prompt.includes("TEMPLATE mr-knee"));
+
+  p = await open(async () => { throw { code: "not_granted" }; });
+  p.type("IRM du genou gauche normale."); p.$("go").click();
+  await until(() => p.$("chip").textContent === "Basic format", "falls back when Claude is not allowed");
+
+  p = await open(null);
+  p.type("CT chest. small R eff"); p.$("go").click();
+  await until(() => p.$("chip").textContent === "Basic format", "falls back without Claude");
+  check("basic format keeps the words", p.$("report").textContent.includes("effusion"));
+  p.$("lib-q").value = "genou"; p.$("lib-q").dispatchEvent(new frame.contentWindow.Event("input"));
+  check("library search works in French", /MRI knee/.test(p.$("lib-list").textContent) && !/MRI brain/.test(p.$("lib-list").textContent));
+  p.$("lib-list").querySelector("summary").click(); await wait(50);
+  const use = p.$("lib-list").querySelector("button"); check("a template opens", !!use);
+  if (use) {
+    use.click(); check("a template can be chosen", !!p.$("template").value);
+    check("warns when the chosen template does not fit", p.$("closest").textContent.startsWith("You picked"));
+    p.$("closest").querySelector("button").click(); check("the choice can be undone", !p.$("template").value && p.$("closest").textContent.startsWith("Closest"));
+  }
+  frame.contentWindow.document.documentElement.scrollTop = 0;
+  check("no sideways scrolling", frame.contentDocument.documentElement.scrollWidth <= frame.contentDocument.documentElement.clientWidth);
+})().catch((e) => check("ran to the end", false, e.message || JSON.stringify(e))).then(() => {
+  document.title = fails.length ? "FAIL" : "PASS";
+  document.getElementById("sum").textContent = (total - fails.length) + " of " + total + " page checks passed";
+  fails.forEach((f) => { const li = document.createElement("li"); li.textContent = f; document.getElementById("fails").append(li); });
+});
+</script>
+</body>
+</html>
