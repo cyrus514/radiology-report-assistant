@@ -20,15 +20,19 @@
   /* Longer, more specific matches come first. A rule with several matching
      alternatives still takes just one place in the prompt. */
   function guidance(text, rules) {
-    // Include joined scale names so "of" and "BI-RADS" cannot suggest O-RADS.
-    const words = " " + fold(text).replace(/[^a-z0-9]+/g, " ")
-      .replace(/\b(bi|ti|pi|li|o|lung|cad) rads/g, "$& $1rads").replace(/\btr ([1-5])\b/g, "$& tr$1");
+    // Drop simple negations, not a whole sentence that might contain another finding.
+    const words = " " + fold(text)
+      .replace(/\b(?:no (?:evidence of |signs? of )?|without |sans (?:signes? d(?:e |['’]))?|(?:pas |absence )d(?:e |['’])|aucune? )(?:acute? |aigu[eë]? |pulmonary |deep vein |tension )?(?:appendicit|pneumoni|pneumothor|avc|stroke|infarct|embol|thrombo|dvt|tvp|ptx|cholecystit|diverticulit|hemorrag|hemorrhag)\w*/g, " ")
+      .replace(/\b(?:heart rate|massi(?:ve|f|ves|fs))\b/g, " ").replace(/[^a-z0-9]+/g, " ")
+      .replace(/\b(bi|ti|pi|li|o|lung|cad) rads/g, "$& $1rads").replace(/\b(tr|lr) ([1-5])\b/g, "$& $1$2") + " ";
+    // Short codes must stand alone. For example, "ligament" is not LIG.
+    const matches = (w) => words.includes(" " + w + (/^(?:rul|rml|rll|lul|lll|lsd|lsg|lid|lig|pe|ep|vb|gb|air|sah|hsa|tr\d|lr\d)$/.test(w) ? " " : ""));
     const hits = [];
     rules.forEach((rule) => {
       let score = 0;
       fold(rule.w).split(";").forEach((group) => {
         const terms = group.split("+");
-        if (terms.every((w) => words.includes(" " + w))) score = Math.max(score, terms.length * 100 + group.length);
+        if (terms.every(matches)) score = Math.max(score, terms.length * 100 + group.length);
       });
       if (score) hits.push({ rule, score });
     });
@@ -47,11 +51,9 @@
       "The dictation often comes from speech recognition, in French, English or a mix.",
       "",
       "FACTS",
-      advise
-        ? "1. Use only facts from the dictation and answers. Never invent measurements, sides, levels, severity, comparisons, diagnoses or categories. The only additions allowed are " + (notes.normals ? "normal statements under rule 10 and " : "") + "recommendations under rule 12."
-        : notes.normals
-        ? "1. Use only facts from the dictation and answers, with one exception for the standard normal statements in rule 10. Never invent a measurement, side, level, severity, comparison, diagnosis, category or recommendation."
-        : "1. Use only facts from the dictation and the answers. Never add a finding, measurement, side, level, severity, comparison, diagnosis, category or recommendation that was not stated.",
+      "1. Use only facts from the dictation and answers. Never invent measurements, sides, levels, severity, comparisons, diagnoses or categories. " +
+        (advise ? "The only additions allowed are " + (notes.normals ? "normal statements under rule 10 and " : "") + "recommendations under rule 12."
+          : (notes.normals ? "The only additions allowed are normal statements under rule 10. " : "") + "Never add recommendations."),
       "2. Keep every number, unit, side and level exactly. Dates are day/month/year; write the month as a word.",
       "3. Silently fix obvious speech-recognition errors when the right medical word is clear from the context. If it is not clear, ask.",
       "4. Remove remarks meant for the typist, but follow any editing instruction in the dictation, including corrections and the language asked for.",
@@ -85,11 +87,12 @@
       advise ? [
         "12. Preserve the meaning of a dictated conclusion or write one from the findings without new interpretation. Keep every dictated recommendation with its meaning. Compare it with the applicable guidance. If the interval, exam or urgency clearly differs, keep it as dictated and add one @@CHECK line explaining the difference.",
         "Only for a finding without a recommendation, add one short separate sentence to that finding's impression item if it changes what the referring doctor does: urgent action, a necessary test or follow-up, or avoiding needless follow-up of a benign finding often followed for nothing. For the last case use wording like “No further imaging follow-up is required.”",
-        "At most 2 added recommendations per report, one sentence each, most important first. None for normal exams, plain degenerative changes, known or already treated disease, stable or negated findings. Never add “clinical correlation recommended”.",
+        "At most 2 added recommendations per report, one short sentence each, most important first. Give only the key next step, never an exhaustive list. None for normal exams, plain degenerative changes, known or already treated disease, stable or negated findings. Never add “clinical correlation recommended”.",
         "Use only applicable guidance. Beyond the list you may suggest another exam when it clearly answers the question raised by the findings, for example thin-section temporal bone CT for a tegmen tympani defect with pneumocephalus and otomastoiditis.",
         "If risk, age, menopausal status, cancer history or another needed fact is missing, use short conditional wording or omit the recommendation and add a @@CHECK line. Never invent the fact or ask a question just for this.",
-        "Keep recommendations in the report's language. Never cite references or name a guideline, society, paper or the literature in the report. Put rule ids only under @@ADDED."
-      ].join("\n") : "12. If the radiologist dictated a conclusion, keep its meaning and every recommendation in it. If not, write one from the dictated findings without new interpretation or advice.",
+        "If rules conflict or leave a gap, omit the uncertain addition and flag it under @@CHECK. Put rule ids only under @@ADDED."
+      ].join("\n") : "12. Keep every dictated recommendation wherever it was dictated. Preserve the dictated conclusion or write one from the findings without new interpretation or advice.",
+      "Keep recommendations in the report's language. Never cite references or name a guideline, society, paper or the literature in the report, even if the wording has to be shorter or less specific.",
       "",
       "INCOMPLETE OR CONTRADICTORY DICTATION",
       "13. Never leave brackets, blanks or placeholders in a report.",
@@ -123,7 +126,7 @@
       "- one item per line",
       ...(advise ? ["@@ADDED", "- rule-id or practice | the exact sentence as written in the impression (one line per added recommendation, never dictated advice, use practice only if no rule applies, leave empty if none)"] : []),
       "@@CHECK",
-      "- one short line, in English, for each word you corrected by guessing, each added normal statement and anything the radiologist should confirm; leave empty if nothing",
+      "- one short line in English for each word you corrected by guessing, each added normal statement and anything the radiologist should confirm. Leave empty if nothing.",
       "@@END",
       ""
     );
@@ -157,15 +160,16 @@
   const clean = (s) => s.replace(/\*\*/g, "").trim();
   const item = (s) => clean(s).replace(/^([-*•]|\d+[.)])\s+/, "");
   // What the model writes when a list is empty.
-  const EMPTY = /^[(\s]*(?:[-–—.]*|(?:none|aucune?|nothing|rien|empty)(?: added| to check| à vérifier| ajoutée?)?|n\/a)[|.)\s]*$/i;
+  const EMPTY = /^\(*\s*(?:[-–—.]*|(?:none|aucune?|nothing|rien|empty|neant)(?: recommandation)?(?: added| to check| a verifier| a ajouter| ajoutee?)?|n\/a)[.)\s]*$/;
+  const emptyList = (s) => fold(s).split("|").every((part) => EMPTY.test(part.trim()));
   const emptyReport = () => ({ lang: "", title: "", indication: "", comparison: "", technique: "", findings: [], impression: [], added: [], check: [], uses: [], fit: "", why: "" });
 
   /* Safe to call on a partial answer. */
-  function parse(text) {
+  function parse(text, dictated = "") {
     const out = { questions: [], reports: [], done: false };
     let cur = null, tag = "", indent = 0;
     const aliases = { RAPPORT: "REPORT", LANGUE: "LANG", TITRE: "TITLE", COMPARAISON: "COMPARISON",
-      CHECKS: "CHECK", CHECKLIST: "CHECK", VERIFICATIONS: "CHECK", VERIFY: "CHECK", QUESTION: "QUESTIONS",
+      CHECKS: "CHECK", CHECKLIST: "CHECK", VERIFICATION: "CHECK", VERIFICATIONS: "CHECK", VERIFY: "CHECK", QUESTION: "QUESTIONS",
       AJOUT: "ADDED", AJOUTS: "ADDED", AJOUTE: "ADDED", AJOUTEE: "ADDED", AJOUTEES: "ADDED", AJOUTES: "ADDED",
       RESULTATS: "FINDINGS", OBSERVATIONS: "FINDINGS", CONCLUSION: "IMPRESSION", OPINION: "IMPRESSION", FIN: "END" };
     const tags = ["REPORT", "QUESTIONS", "LANG", "USES", "FIT", "WHY", "TITLE", "INDICATION", "COMPARISON", "TECHNIQUE", "FINDINGS", "IMPRESSION", "ADDED", "CHECK", "END"];
@@ -201,16 +205,17 @@
       else if (tag === "IMPRESSION") append(cur.impression, line);
       else if (tag === "ADDED") {
         const value = item(line), sep = value.indexOf("|");
+        if (emptyList(value)) return;
         if (sep > 0 && value.slice(sep + 1).trim()) cur.added.push({ id: value.slice(0, sep).trim().toLowerCase(), text: value.slice(sep + 1).trim() });
         else if (cur.added.length && /^\s+\S/.test(line) && sep < 0) cur.added[cur.added.length - 1].text += " " + value;
-        else if (!EMPTY.test(value)) cur.check.push("Check the incomplete recommendation entry.");
+        else cur.check.push("Check the incomplete recommendation entry.");
       }
-      else if (tag === "CHECK") { const c = item(line); if (!EMPTY.test(c)) append(cur.check, line); }
+      else if (tag === "CHECK") { if (!emptyList(item(line))) append(cur.check, line); }
       else { const k = tag.toLowerCase(); if (typeof cur[k] === "string") cur[k] = (cur[k] + " " + v).trim(); }
     };
     String(text || "").split(/\r\n?|\n|[ \t]+(?=@@\p{L})/u).forEach((raw) => {
       const line = raw.replace(/\*\*|\x60/g, "").replace(/^\s*#+\s*(?=@@)/, "");
-      const plain = cur && /^(FINDINGS|IMPRESSION)$/.test(tag) && /^\s*(IMPRESSION|CONCLUSION|OPINION|ADDED|CHECKS?|CHECKLIST)\s*:\s*(.*)$/i.exec(line);
+      const plain = cur && /^(FINDINGS|IMPRESSION|ADDED|CHECK)$/.test(tag) && /^\s*(IMPRESSION|CONCLUSION|OPINION|ADDED|AJOUTS?|AJOUT[ÉE]E?S?|CHECKS?|CHECKLIST|V[ÉE]RIFICATIONS?)\s*:\s*(.*)$/i.exec(line);
       const m = plain || /^\s*@@\s*([\p{L}_-]+)\s*:?\s*(.*)$/u.exec(line);
       if (!m) { if (!/^\s*@@?[A-Z]*\s*$/i.test(line)) add(line); return; }
       const name = fold(m[1]).toUpperCase();
@@ -239,6 +244,17 @@
     }));
     if (!out.done && cur && !cur.title && !cur.findings.length && !cur.impression.length) out.incomplete = true;
     out.reports = out.reports.filter((r) => r.title || r.findings.length || r.impression.length);
+    // A declaration must never turn a verbatim dictated sentence into a Remove button.
+    if (dictated) {
+      const original = new Set(dictated.split(/[;\n]|(?<=[.!?])\s+/).map(sameWords));
+      out.reports.forEach((r) => {
+        r.added = r.added.filter((a) => {
+          if (!original.has(sameWords(a.text))) return true;
+          r.check.push("A sentence marked as added was dictated and has been kept: " + a.text);
+          return false;
+        });
+      });
+    }
     return out;
   }
 
@@ -258,13 +274,17 @@
       return PAIR.test(after) || /^menisques\b/.test(after) ? "both " : phrase;
     });
   }
-  const numbers = (text) => quantities(pairs(text), true);
+  // "Dans 1 an" may be written as 12 months, so whole years in months share the key of the year.
+  const numbers = (text) => quantities(pairs(text).replace(/\b(?:annually|annual|yearly|annuel\w*)\b/gi, "1 year"), true).map((q) => {
+    const months = /^month:(\d+)$/.exec(q.key);
+    return months && months[1] % 12 === 0 && +months[1] ? Object.assign({}, q, { key: "year:" + months[1] / 12, n: null }) : q;
+  });
   const ORGANS = PAIRED.map((a) => new RegExp("\\b(?:" + a + ")\\b"));
   function sides(text) {
     // Exclude French articles, spine levels, density categories and units
     // before interpreting capital letters as shorthand for a side.
-    const letters = text.replace(/\d *[LG]\b/g, "").replace(/\b[LD] *\d/g, "").replace(/\bL['’\-]|\bR\/O\b/g, "")
-      .replace(/\b(?:density|densité|type|category|catégorie|classe)(?: mammaire)? *:? *D\b/gi, "");
+    const letters = text.replace(/\d *[LG]\b/g, "").replace(/\b[LD] *\d/g, "").replace(/\b[LD]['’\-]|\bR\/O\b/g, "")
+      .replace(/\b(?:density|densité|type|category|catégorie|classe|ACR)(?: mammaire)? *:? *D\b/gi, "");
     const src = fold(pairs(letters).replace(/\bdeux côtes\b/gi, "two ribs")).replace(/\bleft in (?:place|situ)\b/g, "");
     const left = /\b(left|gauches?|lt|lul|lll|lsg|lig)\b/.test(src) || /\b[LG]\b/.test(letters);
     const right = /\b(right|droite?s?|rt|rul|rml|rll|lsd|lid)\b/.test(src) || /\b[RD]\b/.test(letters);
@@ -274,12 +294,17 @@
 
   function sidedFacts(text) {
     const facts = { left: new Set(), right: new Set() };
-    text.replace(/\b(left and right|right and left)\b/gi, "bilateral").split(/[\r\n;]+|[.,](?!\d)|\b(?:and|et)\b(?=\s+(?:the )?(?:left|right|à gauche|à droite)\b)/i).forEach((line) => {
+    text.replace(/\b(left and right|right and left|gauches? et droite?s?|droite?s? et gauches?)\b/gi, "bilateral")
+      .split(/[\r\n;]+|[.,](?!\d)|\b(?:and|et)\b(?=\s+(?:(?:the )?(?:left|right)\b|[^.,;\n]*\b(?:gauches?|droite?s?)\b))/i).forEach((line) => {
       const s = sides(line);
       if (s.left === s.right) return;
       const set = s.left ? facts.left : facts.right, f = fold(line);
       const organs = ORGANS.filter((re) => re.test(f));
       if (organs.length === 1) set.add("organ:" + ORGANS.indexOf(organs[0]));
+      if (/\b(?:no|aucune?|pas de|absence de|without|sans) (?:\w+ ){0,2}(?:nodules?|cysts?|kystes?|mass(?:es?)?)\b/.test(f)) return;
+      if (/\bmass(?:es?)?\b/.test(f)) set.add("mass");
+      if (/\b(?:nodules?|nodular|nodulaire)\b/.test(f)) set.add("nodule");
+      if (/\b(?:cysts?|kystes?)\b/.test(f)) set.add("cyst");
       quantities(line, true).forEach((q) => { if (q.mm !== null) set.add(q.key); });
     });
     return facts;
@@ -287,7 +312,8 @@
 
   /* Use the same whole sentences for checking, underlining and removal.
      Each declaration accounts for just one occurrence, even across items. */
-  const sameWords = (s) => fold(s).replace(/[^a-z0-9]+/g, " ").trim(); // a missing full stop or another dash is still the same sentence
+  // Allow typographic variants, but keep decimal points, signs and comparisons.
+  const sameWords = (s) => fold(s).trim().replace(/[.!?]$/, "").replace(/[‑‐–—]/g, "-").replace(/(?<=[a-z])-(?=[a-z])/g, " ").replace(/’/g, "'").replace(/\s+/g, " ");
   function impressionParts(report) {
     const pending = (report.added || []).slice();
     return report.impression.map((line) => line.split(/(?<=[.!?])\s+/).map((text) => {
@@ -298,65 +324,124 @@
 
   // Look for advice, not a history of follow-up or a completed procedure.
   // Compare actions across languages so a dictated CT doesn't license a new referral.
-  const ACTIONS = [
-    /\b(?:pet|tep)\b/, /\b(?:mri|irm|mr)\b/, /\b(?:ct|tdm|scan|scanner)\b/,
-    /\b(?:us|ultrasound|echo\w*|sonograph\w*)\b/, /\b(?:radiogra\w*|x ray|rx)\b/,
-    /\b(?:biops\w*|sampling|prelevement|fna|cytoponction)\b/,
-    /\b(?:refer\w*|consult\w*|avis|orienter|adresser|chirurg\w*|surg\w*)\b/,
-    /\b(?:colonoscopy|coloscopie)\b/, /\b(?:mrcp|cholangio\w*)\b/
+  const EXAMS = [
+    /\b(?:pet|tep)(?:ct|tdm|scan)?\b/, /\b(?:mri|irm|mr|magnetic resonance|resonance magnetique)\b/,
+    /\b(?:ct|tdm|scan|scanner|tomodensitometr\w*|computed tomography)\b/,
+    /\b(?:us|ultrasound|echo(?:graph\w*)?|sonogra\w*)\b/, /\b(?:radiogra\w*|x ?rays?|rx|cxr|xr)\b/,
+    /\b(?:mammogra\w*|mammo)\b/, /\b(?:mrcp|cprm|cholangio\w*)\b/,
+    /\b(?:cta|angioscan\w*|angiotdm|ct angiogra\w*)\b/, /\b(?:mra|angioirm|mr angiogra\w*)\b/
   ];
-  const CARE = "(?:follow ?up|imaging|imagerie|suivi|controle|surveillance|work ?up|bilan|evaluation|investigations?)";
-  const NOTHING_NEEDED = new RegExp("\\b(?:no|aucune?|sans|without|pas (?:de |d.)?)\\s*(?:\\w+ ){0,2}?" + CARE + "\\b|\\b" + CARE + "(?: [\\w'’]+){0,3}? (?:not|non|pas)\\b", "g");
-  const plainWords = (s) => fold(s).replace(/[-‑–/]/g, " ").replace(/\b(?:pet|tep) (?:ct|tdm|scan)\b/g, "pet").trim();
-  /* Null when the line gives no advice. Otherwise the exams and referrals it names, and whether it only says that nothing is needed. */
-  function advice(line) {
-    const s = plainWords(line), actions = plan(s);
-    return actions && { actions, none: s.search(NOTHING_NEEDED) >= 0 && (!actions.length || !/[,;]|\b(?:but|mais)\b/.test(s)) };
+  const ACTIONS = EXAMS.concat([
+    /\b(?:biops\w*|sampling|prelevement|fna|fine needle aspiration|cytoponction)\b/,
+    /\b(?:refer|referral|consult\w*|avis|orienter|adresser|chirurg\w*|surg\w*)\b/,
+    /\b(?:colonoscopy|coloscopie)\b/
+  ]);
+  const plainWords = (s) => fold(s).replace(/[-‑‐–—/]/g, " ").replace(/\s+/g, " ").trim()
+    .replace(/\becho ?guid\w*/g, "ultrasound guided").replace(/\b(?:scano?|tdm) ?guid\w*/g, "ct guided")
+    .replace(/\b(pet|tep|mri|mr|irm|ultrasound|bone) scan\b/g, "$1")
+    .replace(/\b(?:pet|tep) (?:ct|tdm)\b/g, "pet").replace(/\b(angio|cholangio) (irm|tdm)\b/g, "$1$2")
+    .replace(/\b(ct|mr) angiogra\w*/g, "$1a");
+  const actionsOf = (s, list) => list.map((re, i) => re.test(s) ? i : -1).filter((i) => i >= 0);
+  const CARE = /\b(?:follow ?up|imaging|imagerie|suivi|controle|surveillance|work ?up|bilan|assessment|evaluation|investigations?|examen complementaire|suite a donner)\b/;
+  // Match the negation against the same exam and procedure vocabulary used
+  // for positive advice. "No CT evidence" and "no prior CT" describe findings.
+  function negative(s) {
+    if (/\b(?:not|non|pas) (?:\w+ )?(?:recomm[ae]nd\w*|required|needed|necessary|requise?s?|indicated|indique\w*|necessaire|warranted|conseille\w*)\b|\bshould not be performed\b/.test(s)) return true;
+    const words = ACTIONS.reduce((line, action) => line.replace(action, "action"), s);
+    return /\b(?:(?:no|without) (?:need for )?|aucune? (?:besoin de |necessite de )?|sans (?:(?:besoin |necessite |indication )d(?:e |['’]))?|pas (?:besoin |d['’]indication )?d(?:e |['’]))(?:(?:further|additional|routine|dedicated|specific|autre|nouveau|nouvelle) ){0,2}(?:action|follow ?up|imaging|imagerie|suivi|controle|surveillance|work ?up|bilan|investigations?|examen|suite a donner)\b(?! (?:evidence|correlate|abnormality|finding|sign|for comparison|clip|hardware|changes))/.test(words);
   }
-  function plan(s) {
+  const CUE = /\b(?:recomm[ae]nd\w*|correler|advis[ed]\w*|conseill\w*|preconis\w*|obtain|refer|referral|consult|consultation|avis \w+|adresser|surgical (?:assessment|evaluation|review)|a prevoir|a completer|a controler|a realiser|a revoir|a discuter|complement par|further characteri[sz]ation with|reassess with|to be arranged|prise en charge urgente)\b|^(?:clinical )?correlation\b/;
+  const NEEDED = /\b(?:consider(?:er|ed)?|envisager|warrant\w*|indique\w*|indicated|required|requise?s?|needed|necessary|necessaire|repeat|repeter|a faire|suggest(?:ed)?|suggeree?s?|proposee?s?|would be useful|souhaitable|desirable|utile|should|urgent\w*|urgence|emergency)\b/;
+  const HISTORY = /\b(?:prior|previous|past|ancienne?) (?:\w+ )?(?:consultation|follow ?up)\b|\b(?:on|at|since|during|over|of) (?:\w+ ){0,3}(?:follow ?up|surveillance)\b|\b(?:on|at|since|during) (?:\w+ )?repeat\b|\b(?:au|en|lors du) (?:suivi|controle)|(?:resolution|stable|inchange\w*|pas de changement) .* de controle\b|\b(?:follow ?up|repeat|suivi|controle)\b.*\b(?:shows?|demonstrates?|reveals?|montre|confirme|stable|unchanged|inchange\w*)\b|\b(?:consultation|biopsy|biopsie) (?:(?:was|has been|deja|a ete) )?(?:completed|performed|realisee?|effectuee?)\b|\bsuggested by\b/;
+  const withoutAges = (s) => fold(s).replace(/\b(?:age|aged|over|under|plus de|moins de|age de) [<>≤≥]?\d+ (?:years?|ans?)\b|\b\d+[ -]years?[ -]old\b/g, "");
+  const interval = (q) => /^(?:day|week|month|year|hour):/.test(q.key);
+  function advice(line) {
+    const s = plainWords(line);
+    if (!s || /^(?:no recommendations?|aucune recommandation)[.!]?$/.test(s)) return null;
+    const actions = actionsOf(s, ACTIONS), care = CARE.test(s);
+    const cue = CUE.test(s), none = negative(s);
+    if (HISTORY.test(s) && !/\b(?:recomm[ae]nd\w*|advised|obtain|conseill\w*)\b/.test(s)) return null;
+    if (!cue && !actions.length && !care) return null;
+    const annual = /\b(?:annually|annual|yearly|annuel\w*)\b/.test(s);
+    // Clock positions in breast reports are sites, not deadlines.
+    const times = numbers(withoutAges(line)).filter((q) => interval(q) && (!q.key.startsWith("hour:") || /\b(?:in|within|dans|sous)\b/.test(s))).map((q) => q.key).sort();
+    const timed = annual || (times.length && /\b(?:in|at|dans|a|every|tous les|apres)\b/.test(s));
     const follow = /\b(?:follow ?up|suivi|controle|surveillance)\b/.test(s);
-    const cue = /\b(?:recomm[ae]nd\w*|correlation|correler|advis[ed]\w*|conseill\w*|preconis\w*|obtain|refer|referral|consultation|avis (?:chirurgical|specialise|urgent|orthopedique)|a prevoir|a completer|a controler|urgent (?:assessment|evaluation)|prise en charge urgente)\b/.test(s);
-    const timed = /\b(?:in|at|dans|a) (?:\d+|six|twelve|douze|three|trois|one|un) (?:months?|mois|weeks?|semaines?|years?|ans?)\b/.test(s);
-    const actions = ACTIONS.map((re, i) => re.test(s) ? i : -1).filter((i) => i >= 0);
-    if (cue) return actions;
-    if (/\b(?:stable|stability|unchanged|inchange\w*|resol\w*|improv\w*)\b[^,;]* (?:on|at|since|during|over) (?:\w+ ){0,3}follow ?up\b|\b(?:on|at|since|during) (?:\w+ )?(?:follow ?up|repeat)\b|\b(?:au|en|lors du) (?:suivi|controle)\b|\b(?:follow ?up|repeat|suivi|controle).*(?:shows?|demonstrates?|reveals?|montre|stable|unchanged)\b/.test(s)) return null;
-    const test = actions.length || /\b(?:imaging|imagerie|assessment|evaluation|bilan|investigations?)\b/.test(s);
-    const needed = /\b(?:consider(?:er)?|envisager|warrant\w*|indique\w*|indicated|required|needed|necessary|necessaire|repeat|repeter|a faire|suggested|suggeree?|urgent\w*)\b/.test(s);
-    return follow || (test && (timed || needed)) ? actions : null;
+    if (!cue && !none && !follow && !timed && !NEEDED.test(s) && !/^(?:pet|tep)(?:ct|tdm|scan)?[.!]?$/.test(s)) return null;
+    const urgent = /\b(?:urgent\w*|urgence|emergency|immediat\w*)\b/.test(s);
+    return { actions, none, times, urgent, explicit: none || timed || urgent || /\b(?:recomm[ae]nd\w*|conseill\w*|preconis\w*|advised|obtain|refer)\b/.test(s) };
   }
 
-  function checkAdvice(report, parts, dictated, body, rules, flags) {
+  // Separate independent clauses, but keep a shared instruction ("CT and MRI recommended").
+  function plans(text) {
+    const result = [];
+    const exams = actionsOf(plainWords(text), EXAMS);
+    text.split(/[;\n]|(?<=[.!?])\s+|,\s+(?!\d)|\b(?:but|mais)\b|\s+(?=(?:recommend|recommander|obtain|consider|envisager)\s)/i).forEach((line) => {
+      const clauses = line.split(/\s+(?:and|et)\s+/i);
+      const separate = clauses.map(advice);
+      const entries = separate.every(Boolean) ? separate : [advice(line)];
+      entries.forEach((p) => {
+        if (!p) return;
+        if (!p.actions.length && exams.length === 1 && /\b(?:repeat|repeter)\b/.test(plainWords(line))) p.actions = exams;
+        for (const action of p.actions.length ? p.actions : [null]) result.push({ ...p, action, line: line.trim() });
+      });
+    });
+    return result;
+  }
+
+  function checkAdvice(report, parts, dictated, body, rules, flags, remaining) {
     const added = report.added || [], sentences = parts.flat();
-    if (added.length > 2) flags.push("More than 2 recommendations were added to this report.");
+    if (added.length > 2) flags.push("More than 2 recommendations were added to this report. Remove the extra advice or rewrite before copying.");
     added.forEach((a) => {
       const rule = rules.find((g) => g.k === a.id);
       if (!rule && a.id !== "practice") flags.push("Unknown recommendation rule: " + a.id + ".");
       if (!sentences.some((s) => s.added === a)) flags.push("Added recommendation not found in the impression: " + a.text);
-      const allowed = new Set(numbers(dictated + "\n" + (rule ? rule.r : "")).map((q) => q.key));
+      // A rule's age limits are not proposed intervals.
+      const guidance = rule ? rule.r : "";
+      const source = dictated + "\n" + guidance;
+      const allowed = new Set(numbers(source).map((q) => q.key));
+      const periods = new Set(numbers(withoutAges(source)).map((q) => q.key));
       const odd = numbers(a.text).filter((q) => !allowed.has(q.key));
+      numbers(withoutAges(a.text)).forEach((q) => { if (interval(q) && allowed.has(q.key) && !periods.has(q.key)) odd.push(q); });
       if (odd.length) flags.push("Check the added recommendation. " + odd.map((q) => q.as).join(", ") + " not found in the dictation or cited rule.");
+      const exams = actionsOf(plainWords(guidance), EXAMS);
+      if (rule && (exams.length || rule.b === "P") && actionsOf(plainWords(a.text), EXAMS).some((i) => !exams.includes(i))) {
+        flags.push("Check the exam in the added recommendation against its rule: " + a.text);
+      }
     });
-    // ACR is also a breast density scale and AGA a normal fetal size, so those two may stay when dictated.
-    const named = (body.match(/\b(?:ACR(?! (?:TI[- ]?RADS|[1-6]))|CAR|AGA|RSNA)\b/g) || []).some((s) => !/^(?:ACR|AGA)$/.test(s) || !new RegExp("\\b" + s + "\\b", "i").test(dictated));
-    if (named || /\b(?:literature|litterature|guidelines?|lignes directrices|fleischner|bone[- ]?rads|sru|sogc|esur|svs|acc\/aha|american college of radiology|canadian association of radiologists|society of radiologists|selon (?:les )?recommandations)\b/.test(fold(body))) flags.push("Remove the guideline or literature reference from the report.");
-    // Each dictated action allows one in the report, even when several were dictated in one sentence.
-    const plans = dictated.split(/[;\n]|(?<=[.!?])\s+/).map(advice).filter((p) => p && !p.none);
-    let nothing = (plainWords(dictated).match(NOTHING_NEEDED) || []).length;
-    sentences.forEach(({ text, added }) => {
-      if (added) return;
-      const wrote = advice(text);
-      if (!wrote || (wrote.none && nothing-- > 0)) return;
-      const { actions, none } = wrote;
-      const i = none ? -1 : plans.findIndex((p) => !actions.length || !p.actions.length || actions.some((a) => p.actions.includes(a)));
-      if (i < 0) { flags.push("Check this recommendation. It appears neither dictated nor declared as added: " + text); return; }
-      const left = plans[i].actions.filter((a) => !actions.includes(a));
-      if (!actions.length || !left.length) plans.splice(i, 1); else plans[i].actions = left;
-    });
+    // A dictated density or fetal size is not a licence to cite the same initials elsewhere.
+    const density = /\b(?:acr|density|densite(?: mammaire)?)\s*:?\s+([a-d])\b/;
+    const before = density.exec(fold(dictated)), after = density.exec(fold(body));
+    if (before && after && before[1] !== after[1]) flags.push("Check the breast density against your dictation.");
+    const names = before ? body.replace(/\bACR [A-D]\b/g, "") : body;
+    const named = /\b(?:CAR|RSNA)\b/.test(body) || /\b(?:aga|acr|car) (?:suggests?|recomm[ae]nd\w*|criteria|criteres)\b/.test(fold(body)) ||
+      /\b(?:per|according to|selon|d['’]apres|suivant|from) (?:the |la |l['’])?(?:acr|aga|car|rsna)\b/.test(fold(body)) ||
+      (names.match(/\b(?:ACR(?! (?:TI[- ]?RADS|[1-6]))|AGA)\b/g) || []).some((s) => !new RegExp("\\b" + s + "\\b", "i").test(dictated));
+    if (named || /https?:\/\/|\b(?:literature|litterature|guidelines?|lignes directrices|fleischner|bone[- ]?rads|sru|sogc|esur|svs|acc\/aha|american college of radiology|canadian association of radiologists|society of radiologists|selon (?:les )?recommandations|published recommendations)\b/.test(fold(body))) flags.push("Remove the guideline or literature reference from the report.");
+
+    // Use each dictated action once, across all the reports for this dictation.
+    const check = (text, finding) => {
+      for (const wrote of plans(text)) {
+        if (finding && !wrote.explicit) continue;
+        const i = remaining.findIndex((p) => p.none === wrote.none && p.action === wrote.action &&
+          p.urgent === wrote.urgent && p.times.join() === wrote.times.join());
+        if (i < 0) flags.push("Check this recommendation. It appears neither dictated nor declared as added: " + wrote.line);
+        else remaining.splice(i, 1);
+      }
+    };
+    report.findings.forEach((f) => check(f.text, true));
+    sentences.forEach(({ text, added }) => { if (!added) check(text, false); });
   }
 
-  /* ---------- safety check: numbers and sides that were never dictated ---------- */
-  function audit(report, dictated, rules = []) {
-    const flags = [], said = numbers(dictated);
+  function audit(reports, dictated, rules = []) {
+    const flags = [], remaining = plans(dictated);
+    for (const report of [].concat(reports)) auditReport(report, dictated, rules, flags, remaining);
+    remaining.filter((p) => p.explicit).forEach((p) => flags.push("Check that this dictated recommendation was kept: " + p.line));
+    return [...new Set(flags)];
+  }
+
+  function auditReport(report, dictated, rules, flags, remaining) {
+    const said = numbers(dictated);
     const parts = impressionParts(report);
     const fields = [report.title, report.indication, report.comparison, report.technique].concat(report.findings.map((f) => f.heading + " " + f.text));
     const full = fields.concat(report.impression).join(" \n ");
@@ -382,8 +467,7 @@
       });
     }
     if (/\[[^\]]*\]|_{3,}/.test(full)) flags.push("The report still has a blank or bracket to fill in.");
-    checkAdvice(report, parts, dictated, full, rules, flags);
-    return flags;
+    checkAdvice(report, parts, dictated, full, rules, flags, remaining);
   }
 
   const LABELS = {
@@ -393,7 +477,7 @@
   /* In French, breast reports end with OPINION instead of CONCLUSION. */
   function labels(language, report) {
     const L = LABELS[language === "fr" ? "fr" : "en"];
-    const breast = language === "fr" && report && report.uses.some((id) => /^mg-|-breast|^us-gynecomastia$/.test(id));
+    const breast = language === "fr" && report && (report.uses || []).some((id) => /^mg-|-breast|^us-gynecomastia$/.test(id));
     return breast ? Object.assign({}, L, { impression: "OPINION" }) : L;
   }
   /* The dictation itself can ask for another language, so Claude says which one it used. Without that, guess from the words. */

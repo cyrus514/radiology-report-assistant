@@ -139,12 +139,13 @@
       Object.keys(WEAK).forEach((m) => { const c = WEAK[m].filter((w) => t.includes(w)).length; if (c > n) { n = c; best = m; } });
       if (best) { mods.add(best); guessed = true; }
     }
-    // PET-CT and ultrasound-guided mammography style names should not count as a plain CT.
+    // Prefer nuclear medicine when a name such as PET-CT also mentions CT.
     if (mods.has("NM")) mods.delete("CT");
     const name = e.trim() ? e : open;
     const firstExam = Math.min(...Object.keys(STRONG).map((m) => { const i = matchesAll(STRONG[m], name)[0]; return i === undefined ? Infinity : i; }));
     const procedure = namesProcedure(name, firstExam)
-      || / (consent|consentement|lidocaine|xylocaine|local anesthe|anesthesie locale|moderate sedation|sous anesthesie|time out)/.test(e + t);    // The sentence that names the exam: the exam field, or the first sentence with an exam word in it.
+      || / (consent|consentement|lidocaine|xylocaine|local anesthe|anesthesie locale|moderate sedation|sous anesthesie|time out)/.test(e + t);
+    // The sentence that names the exam: the exam field, or the first sentence with an exam word in it.
     const sentences = t.split(" . "), titled = sentences.find((s) => Object.keys(STRONG).some((m) => matchesAll(STRONG[m], s.endsWith(" ") ? " " + s.trimStart() : " " + s.trimStart() + " ").length));
     const title = e.trim() ? e : " " + (titled || sentences[0]).trim() + " ";
     // A negated or normal finding is weak evidence for a dedicated exam.

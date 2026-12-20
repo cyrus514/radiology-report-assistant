@@ -31,6 +31,7 @@ jobs:
       - name: Rebuild data and compare
         shell: powershell
         run: |
+          .\test\build.ps1
           .\build.ps1
           git ls-files --error-unmatch data/recommendations.json
           if ($LASTEXITCODE) { throw 'Generated recommendations are missing from Git.' }

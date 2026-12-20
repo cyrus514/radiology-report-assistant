@@ -311,8 +311,9 @@
 
     const allowNormals = R.buildPrompt(Object.assign({}, notes, { normals: true }), [templates[0]]);
     check("the normal-statement option has an explicit exception in both rules",
-      !allowNormals.includes("Never add a finding") && !allowNormals.includes("Use only the headings that have dictated content") &&
+      allowNormals.includes("normal statements under rule 10") && !allowNormals.includes("Use only the headings that have dictated content") &&
       allowNormals.includes("List each added one under @@CHECK"));
+    check("no normal statements unless asked for", p.includes("Use only the headings that have dictated content") && p.includes("Do not write normal statements") && !p.includes("rule 10"));
     const locked = R.buildPrompt(notes, [templates[0]], { locked: true });
     check("a locked template never also asks for a different order", locked.includes("chose the first template") && !locked.includes("build your own structure"));
     check("a breast procedure is not automatically missing a diagnostic assessment", !p.includes("a breast exam has no BI-RADS category"));
@@ -348,7 +349,7 @@
       [["Polyp. No follow-up is required.", "Nodule. PET-CT is recommended."], "Pas de suivi nécessaire pour le polype, TEP scan recommandé pour le nodule"],
       [["Breast density ACR B."], "Densité mammaire ACR B"], [["Normal growth, AGA."], "Foetus AGA, croissance normale"],
       [["Polyp. No follow-up is required."], "Polype, aucun suivi nécessaire"], [["Polyp. No follow-up is required."], "Polype. Un suivi n'est pas nécessaire"],
-      [["Polyp. No follow-up MRI is required."], "Polype. Suivi non nécessaire."]]
+      [["Polyp. No follow-up MRI is required."], "Polype. Suivi par IRM non nécessaire."]]
       .forEach(([line, said]) => same("no false advice warning: " + line.join(" "), R.audit(told(line, []), said, rules), []));
     [["Nodule. CT in 3 months is recommended.", "Nodule. Aucun suivi nécessaire dans 3 mois"], ["Nodule. PET-CT is recommended. Chest CT is recommended.", "Nodule, TEP scan recommandé"],
       ["Nodule. No follow-up is required.", "Nodule, suivi recommandé"], ["Nodule. No follow-up per ACR.", "Nodule, aucun suivi nécessaire"],
@@ -423,6 +424,264 @@
     same("dictated category is not a citation", imp("BI-RADS 3.", "BI-RADS 3."), []);
     check("unrelated advice still checked", imp("CT follow-up recommended. Surgical consultation advised.", "Contrôle TDM recommandé.").length === 1);
     check("undeclared French recommendation", imp("Avis chirurgical urgent.", "Appendicite.").length === 1);
+
+    // Check each action, its direction and its timing, including plans written together.
+    [
+      ["CT recommended.", "CT and MRI recommended."],
+      ["Recommend PET-CT.", "PET-CT and biopsy advised."],
+      ["Suivi recommandé.", "Recommend surgery."],
+      ["CT suggested.", "Follow-up MRI and CT advised."],
+      ["Suivi recommandé.", "Suivi et biopsie recommandés."],
+      ["IRM non indiquée.", "MRI recommended."],
+      ["No biopsy recommended.", "Biopsie recommandée."],
+      ["Recommend CT.", "No CT is recommended."],
+      ["Aucun suivi.", "Aucun suivi. Biopsie conseillée."],
+      ["Pas de suivi, TDM recommandée.", "Follow-up CT recommended. MRI advised."],
+      ["No further imaging follow-up is required.", "No follow-up. No imaging is required."],
+      ["CT chest, recommend PET-CT.", "CT advised."],
+      ["Suivi par TDM dans 3 mois. IRM dans 6 mois.", "CT in 6 months. MRI in 3 months."],
+      ["Stable depuis 6 mois. IRM dans 3 mois.", "MRI recommended in 6 months."],
+      ["TDM dans six mois.", "Repeat CT in a year."],
+      ["Repeat CT in 6 months.", "Annual CT recommended."],
+      ["Contrôle par mammographie.", "Repeat ultrasound."],
+      ["Recommend CTA.", "MRA recommended."],
+      ["Recommend PET-CT.", "Recommend chest CT and PET-CT."],
+      ["Nodule.", "Biopsy should be performed."],
+      ["Nodule.", "Une TDM est à réaliser."],
+      ["Nodule.", "Un avis pneumologique est souhaitable."],
+      ["Appendicite.", "Avis chirurgical en urgence."],
+      ["Kyste.", "Pas d’imagerie complémentaire."],
+      ["Polyp.", "Aucun examen complémentaire nécessaire."],
+      ["Polype.", "No additional work-up."],
+      ["Mass.", "Biopsy warranted."],
+      ["Nodule.", "Suggest PET/CT."],
+      ["Masse.", "À revoir par IRM."],
+      ["Pneumonia.", "Repeat CXR."],
+      ["Nodule.", "Surveillance annuelle."],
+      ["Nodule.", "Annual CT."],
+      ["Appendicitis.", "Emergency surgical assessment."],
+      ["Nodule.", "CT in 2 days."],
+      ["CT follow-up shows resolution.", "CT follow-up advised."],
+      ["No change on follow-up CT.", "No further follow-up."],
+      ["Suivi au long cours en oncologie.", "PET-CT recommended."],
+      ["No abnormality on imaging.", "No further imaging is needed."],
+      ["Aucun changement au contrôle.", "Aucun contrôle nécessaire."],
+      ["Rein droit normal. Kyste du rein gauche.", "Right renal cyst."],
+      ["Nodule à gauche, kyste à droite.", "Right nodule."],
+      ["Nodule du LID. Kyste à gauche.", "Left lower lobe nodule."],
+      ["D’aspect bénin à gauche.", "Right lesion."],
+      ["ACR D.", "Right breast."],
+      ["Densité ACR C.", "Breast density ACR C. Follow-up per ACR."],
+      ["Fœtus AGA.", "AGA. Selon l’AGA."],
+      ["Polyp.", "Per acr."], ["Polyp.", "Selon la CAR."],
+      ["ACR 4.", "Follow-up according to ACR 4."],
+      ["Kyste.", "Selon les recommandations de la société."],
+      ["Nodule.", "According to published recommendations."],
+      ["Nodule.", "https://example.org/"]
+    ].forEach(([said, written]) => check("review " + said + " -> " + written, imp(written, said).length > 0));
+    [
+      ["Pas de suivi, TEP-TDM recommandée.", "No follow-up. PET/CT advised."],
+      ["IRM recommandée mais pas de suivi échographique.", "MRI advised. No follow-up ultrasound."],
+      ["Pas de suivi et TDM conseillée.", "No follow-up. CT advised."],
+      ["Aucun contrôle pour le kyste, aucun suivi pour le polype.", "No follow-up. No follow-up."],
+      ["Pas d'IRM nécessaire.", "MRI is not required."],
+      ["Pas d’imagerie complémentaire.", "No further imaging follow-up is required."],
+      ["Aucune surveillance indiquée.", "No follow-up needed."],
+      ["Contrôle échographique conseillé.", "Follow-up ultrasound recommended."],
+      ["TDM de contrôle dans quatre mois.", "CT in four months."],
+      ["Biopsie et IRM recommandées.", "Biopsy advised. MRI recommended."],
+      ["Recommend biopsy. Recommend MRI.", "Biopsy and MRI recommended."],
+      ["Repeat CT in 3 months and repeat CT in 6 months.", "TDM dans 3 mois. TDM dans 6 mois."],
+      ["Recommend CT and MRI.", "MRI recommended. CT recommended."],
+      ["TDM recommandée. Pas de suivi par IRM.", "CT advised. No MRI follow-up."],
+      ["Échographie conseillée.", "Sonogram recommended."],
+      ["Radiographie recommandée.", "CXR advised."],
+      ["TEP-TDM conseillée.", "PETCT advised."],
+      ["Biopsie recommandée.", "Tissue sampling is advised."],
+      ["Contrôle dans un an.", "Follow-up in a year."],
+      ["Densité mammaire ACR D.", "Breast density ACR D."],
+      ["Normal.", "No abnormality on follow-up imaging."],
+      ["Stable.", "Follow-up CT demonstrates stability."],
+      ["Nodule stable.", "Nodule inchangé au contrôle."],
+      ["Résolution.", "Résolution sur le scanner de contrôle."],
+      ["Stable depuis deux ans.", "Stable over two years of follow-up."],
+      ["Amélioration.", "Interval improvement on repeat imaging."],
+      ["Nodule stable.", "Stable nodule on the follow-up scan."],
+      ["Normal.", "No prior imaging available."],
+      ["Fracture.", "Surgical hardware in place."],
+      ["Biopsie réalisée.", "Biopsy was performed."],
+      ["Déjà vu en chirurgie.", "Surgical consultation completed."],
+      ["Kyste.", "Cyst suggested by MRI."],
+      ["Kyste.", "IRM en faveur d’un kyste."],
+      ["Concordant.", "Good correlation with prior MRI."],
+      ["D’accumulation lente.", "D’accumulation lente."],
+      ["Genou gauche. Épaule droite.", "Left knee and right shoulder."],
+      ["Lésions des deux côtés.", "Bilateral lesions."]
+    ].forEach(([said, written]) => same("accept advice or history " + written, imp(written, said), []));
+    check("advice in findings is still checked", R.audit(rep("Nodule. Recommend MRI."), "Nodule.", rules).some((f) => /declared/.test(f)));
+    check("an explicit dictated plan cannot silently disappear", imp("Nodule.", "Nodule. TDM recommandée.").length > 0);
+    check("a named exam cannot disappear from a combined plan", imp("CT recommended.", "Recommend CT and MRI.").length > 0);
+    check("a named exam cannot be changed in an addition", R.audit(withAdvice("Repeat MRI in 6 weeks.", "pneumonia"), "Pneumonia.", rules).length > 0);
+    check("a rule age is not a follow-up interval", R.audit(withAdvice("Repeat radiograph in 50 years.", "pneumonia"), "Pneumonia.", rules).length > 0);
+    check("an age in the dictation is not a follow-up interval", imp("Repeat CT in 5 years.", "5 years old. Repeat CT in 3 months.").length > 0);
+    check("matching ignores dash style", !!R.impressionParts(told(["Obtain PET‑CT."], [{ id: "practice", text: "Obtain PET-CT" }]))[0][0].added);
+    check("a decimal is not an interval range", !R.impressionParts(told(["CT in 1.2 years."], [{ id: "practice", text: "CT in 1–2 years." }]))[0][0].added);
+    check("a changed inequality must not match", !R.impressionParts(told(["CT if >6 mm."], [{ id: "practice", text: "CT if <6 mm." }]))[0][0].added);
+    same("French plain metadata stays outside the impression", read("@@IMPRESSION\n- Kyste.\nAJOUTS : aucun\nVÉRIFICATIONS : Vérifier le côté.").impression, ["Kyste."]);
+    same("plain checks following added are retained", read("@@ADDED\nnone\nCHECK: Verify side.").check, ["Verify side."]);
+    same("empty lines are not continuations of a declaration", read("@@ADDED\npractice | Repeat CT.\n  (none)").added[0].text, "Repeat CT.");
+    ["None | None", "Aucune recommandation ajoutée.", "Rien à ajouter.", "(néant)", "N/A |", "—"].forEach((s) => {
+      const r = read("@@ADDED\n" + s + "\n@@CHECK\n" + s);
+      same("empty metadata " + s, r.check.concat(r.added), []);
+    });
+    check("keep substantive checks", read("@@CHECK\n- None of the measurements agree.").check.length === 1);
+    check("keep dictated advice and exclude citations even with guidance off", /every dictated recommendation/i.test(off) && /never cite/i.test(off));
+    check("omit uncertain advice instead of inventing a threshold", /conflict|gap/.test(on));
+    check("keep added advice selective", /exhaustive/.test(on) && /shorter/.test(on));
+    const plans = [told(["CT recommended."], []), told(["MRI recommended."], [])];
+    same("dictated plans may be spread over reports", R.audit(plans, "Recommend CT and MRI.", rules), []);
+    check("two reports cannot reuse one dictated plan", R.audit([plans[0], plans[0]], "CT recommended.", rules).length > 0);
+    check("ACR in a density does not allow a citation", imp("Breast density ACR B. Per ACR.", "Densité ACR B.").length > 0);
+    check("literal guideline language even if dictated", imp("Per AGA.", "AGA").length > 0);
+    check("a missing negative recommendation matters", imp("Cyst.", "Kyste. Aucun suivi nécessaire.").length > 0);
+    same("laterality in each report still checked separately", R.audit([told(["Left knee."], []), told(["Right hip."], [])], "Genou gauche et hanche droite.", rules), []);
+    same("clause order does not affect matching", imp("MRI in six months. CT in three months.", "CT in three months. MRI in six months."), []);
+    ["No CT evidence of pneumonia.", "No CT correlate.", "No prior CT for comparison.", "No correlation with imaging.",
+      "No other CT abnormality.", "No interval change on follow-up.", "Pas d’anomalie au contrôle.", "No imaging evidence of recurrence."]
+      .forEach((s) => same("observation " + s, imp(s, "Stable."), []));
+    ["An MRI would be useful.", "Clinical correlation.", "Consult thoracic surgery.", "Une IRM est proposée.", "CT in a week."]
+      .forEach((s) => check("advice " + s, imp(s, "Nodule.").length > 0));
+    same("English article in a time interval", R.audit(rep("Repeat CT in a year."), "TDM de contrôle dans un an."), []);
+    check("no finding on one side does not license that side", imp("Left nodule.", "Nodule à droite. Aucun nodule à gauche.").length > 0);
+    [
+      ["RML spiculated nodule.", "lung-suspicious"], ["RML nodule.", "lung-nodule"],
+      ["Suspicious pulmonary nodule.", "lung-suspicious"], ["Masse du lobe moyen.", "lung-suspicious"],
+      ["Micropolype de la VB.", "gallbladder-polyp"], ["Kystes des reins.", "renal-cyst"],
+      ["Masses rénales.", "renal-mass"], ["Nodules rénaux.", "renal-mass"], ["Kyste de la rate.", "spleen"],
+      ["Occlusion colique.", "bowel"], ["Colonic obstruction.", "bowel"], ["Bowel ischaemia.", "bowel"],
+      ["Subarachnoid haemorrhage.", "hemorrhage"], ["Hématome intracérébral.", "hemorrhage"],
+      ["SAH.", "hemorrhage"], ["Subdural haematoma.", "hemorrhage"], ["Acute intracerebral hemorrhage.", "hemorrhage"],
+      ["PE on CTPA.", "pulmonary-embolism"], ["Angioscan thoracique. EP.", "pulmonary-embolism"],
+      ["TDM thoracique. Embolie sous-segmentaire.", "pulmonary-embolism"],
+      ["Pneumocéphalie avec oto-mastoïdite.", "pneumocephalus"], ["Pneumocephalus with mastoiditis.", "pneumocephalus"],
+      ["Embolie pulmonaire sans signe de surcharge.", "pulmonary-embolism"],
+      ["Pas de pneumothorax. Pneumonie.", "pneumonia"], ["No prior imaging. Acute appendicitis.", "appendicitis"],
+      ["TR-4", "tirads"], ["O RADS 3.", "orads"], ["LR-5.", "lirads"],
+      ["AVC ischémique aigu.", "stroke"], ["Acute infarct of the brain.", "stroke"]
+    ].forEach(([s, id]) => check("retrieve " + s, matches(s).includes(id)));
+    [
+      ["Thyroid nodule. Rule out malignancy.", "lung-nodule"], ["Nodule du ligament.", "lung-nodule"],
+      ["Nodule palpébral. Lidocaïne.", "lung-nodule"], ["Nodule spiculé du lobe thyroïdien.", "lung-suspicious"],
+      ["Thrombose pulmonaire massive.", "lung-suspicious"], ["Heart rate normal. Liver lesion.", "spleen"],
+      ["Unruptured splenic artery aneurysm.", "brain-aneurysm"], ["Anévrisme de l’aorte rompu.", "brain-aneurysm"],
+      ["Acute renal infarct.", "stroke"], ["Acute myocardial infarction.", "stroke"],
+      ["Airway free of debris.", "free-air"], ["Pneumocéphalie. Mastoïdes normales.", "pneumocephalus"],
+      ["No acute appendicitis.", "appendicitis"], ["Pas de pneumonie.", "pneumonia"], ["Absence d’embolie pulmonaire.", "pulmonary-embolism"],
+      ["No evidence of acute stroke.", "stroke"], ["Sans pneumothorax.", "pneumothorax"],
+      ["Pas d’AVC.", "stroke"], ["No evidence of DVT.", "dvt"], ["TR12", "tirads"],
+      ["Pneumocéphalie, cellules mastoïdiennes claires.", "pneumocephalus"]
+    ].forEach(([s, id]) => check("avoid " + id + " for " + s, !matches(s).includes(id)));
+    const guidanceFor = (id) => rules.find((g) => g.k === id).r;
+    check("suspicious lung nodule does not demand every next step", !/PET-CT, tissue sampling and/.test(guidanceFor("lung-suspicious")));
+    check("the renal attenuation ranges explicitly name the contrast phase", /without contrast.*−10.*20 HU.*70 HU/i.test(guidanceFor("renal-cyst")));
+    check("the aneurysm rule makes referral clear where ranges overlap", /referral/i.test(guidanceFor("aaa")));
+    check("the thyroid rule distinguishes the two possible actions", /below|overlap/.test(guidanceFor("tirads")));
+
+    [
+      ["MRI in 6 months.", "Repeat MRI."], ["TDM recommandée à 3 et 6 mois.", "CT in 3 months."],
+      ["CT in 6 months.", "CT in 6 months and MRI in 6 months."], ["IRM conseillée.", "MRI should not be performed."],
+      ["Kyste.", "TDM non requise."], ["Polype.", "Aucune suite à donner."], ["Nodule.", "Biopsy may be considered."],
+      ["Masse.", "Complément par IRM."], ["Nodule.", "Reassess with CT."],
+      ["Lesion.", "Further characterization with MRI."], ["Appendicitis.", "Surgical evaluation."],
+      ["Masse.", "Consider fine-needle aspiration."], ["Masse.", "Adresser en oncologie."],
+      ["Aucun contrôle nécessaire.", "Un suivi est requis."], ["Nodule.", "CT to be arranged."],
+      ["Aucun suivi.", "Pas de suivi. IRM à discuter."], ["Nodule.", "An MRI is suggested."],
+      ["Nodule.", "Imaging follow-up as per ACR recommendations."],
+      ["Breast density ACR A.", "ACR A. ACR suggests MRI."],
+      ["Croissance AGA.", "Fetus AGA. AGA recommendations apply."],
+      ["Nodule.", "Recommander un TEP."], ["Suivi TDM à 3 mois.", "CT in 3 months. CT in 3 months."],
+      ["Nodule. CT in six months.", "Nodule."]
+    ].forEach(([said, written]) => check("check plan " + written, imp(written, said).length > 0));
+    [
+      ["TDM à 3 et 6 mois.", "CT at 3 and 6 months."],
+      ["CT chest. Recommend repeat in 6 months.", "Repeat CT in 6 months."],
+      ["Contrôle à un an.", "Annual follow-up."],
+      ["Contrôle annuel conseillé.", "Follow-up advised in one year."],
+      ["CT in 6 months.", "6-month follow-up CT."],
+      ["IRM recommandée.", "A follow-up MRI is recommended."],
+      ["TDM non requise.", "CT not required."],
+      ["Pas d’indication de contrôle.", "No follow-up needed."],
+      ["Échographie de contrôle normale.", "Normal follow-up ultrasound."],
+      ["Stable.", "Stable on surveillance imaging."],
+      ["Stable.", "Le contrôle confirme la stabilité."],
+      ["Stable.", "Pas de changement sur le scanner de contrôle."],
+      ["Nodule stable.", "Follow-up study reveals a stable nodule."],
+      ["Consultation chirurgicale effectuée.", "Prior surgical consultation."],
+      ["Densité ACR B.", "ACR B density."], ["Croissance AGA.", "AGA fetus."],
+      ["Nodule à droite. Pas de nodule à gauche.", "No left nodule. Right nodule."]
+    ].forEach(([said, written]) => same("plan or history " + written, imp(written, said), []));
+    check("a timed finding recommendation must be declared", R.audit(rep("Repeat CT in 6 months."), "Stable for 6 months.", rules).length > 0);
+    check("added interval cannot borrow age in dictation", R.audit(withAdvice("Repeat CT in 5 years."), "5 years old.", rules).length > 0);
+    check("surgical rule cannot be used to add an unrelated scan", R.audit(withAdvice("Obtain brain MRI.", "appendicitis"), "Appendicite.", rules).length > 0);
+    check("yearly advice is a real interval", R.audit(withAdvice("Annual CT.", "lung-suspicious"), "Spiculated lung nodule.", rules).length > 0);
+    same("yearly guidance supports a one-year interval", R.audit(withAdvice("CTA in one year.", "splenic-artery"), "Splenic artery aneurysm.", rules), []);
+    same("a negative finding does not produce a false side swap", imp("Right nodule. No left nodule.", "Nodule droit. Pas de nodule gauche."), []);
+    same("ACR scale with no citation", imp("ACR TI-RADS TR4.", "TR4"), []);
+    same("plain French singular check is read", read("@@IMPRESSION\n- Kyste.\nVérification : Vérifier le côté.").check, ["Vérifier le côté."]);
+    [
+      ["No follow-up advised.", "No follow-up MRI advised."],
+      ["Pas de suivi.", "No follow-up biopsy."],
+      ["No follow-up CT needed.", "No follow-up needed."],
+      ["CT in 3 and 6 months.", "CT at 6 and 6 months."],
+      ["Pas de suivi à 3 mois. À 6 mois TDM recommandée.", "No follow-up at 6 months. CT in 6 months."],
+      ["Genou droit et épaule gauche.", "Right shoulder."],
+      ["Masse rénale gauche. Kyste rénal droit.", "Right renal mass."],
+      ["Densité ACR B.", "Density ACR C."],
+      ["Lung nodule.", "PET-CT."],
+      ["Cyst.", "No further MRI or CT required."],
+      ["CT advised in 6 months.", "CT advised in 6 weeks."],
+      ["Urgent surgical consultation recommended.", "Routine surgical consultation recommended."]
+    ].forEach(([said, written]) => check("no silent change " + written, imp(written, said).length > 0));
+    [
+      ["Normal.", "MRI was not performed."], ["Normal.", "Prior surgical consultation."],
+      ["Normal.", "No recommendations."], ["Normal.", "No prior follow-up available."],
+      ["32-year-old.", "CT in a 32-year-old."],
+      ["Aucun suivi.", "No dedicated follow-up is necessary."], ["Aucun suivi.", "No specific imaging follow-up is required."],
+      ["CT chest nodule spiculated recommend PET-CT.", "PET-CT recommended."],
+      ["Biopsie à 3 heures.", "Biopsy at 3 o'clock."],
+      ["Genou droit et épaule gauche.", "Left shoulder and right knee."],
+      ["Polype. Suivi non nécessaire.", "Polyp. No follow-up is required."]
+    ].forEach(([said, written]) => same("scope of plan " + written, imp(written, said), []));
+    [
+      ["Kyste rénal complexe, une IRM serait souhaitable.", "Complex renal cyst. Further evaluation with MRI is recommended."],
+      ["Masse suspecte, biopsie échoguidée recommandée.", "Suspicious mass. Ultrasound-guided biopsy is recommended."],
+      ["Masse suspecte, biopsie sous scan recommandée.", "Suspicious mass. CT-guided biopsy is recommended."],
+      ["Kyste simple sans besoin de suivi.", "Simple cyst. No follow-up is required."],
+      ["Nodule, échographie de contrôle dans 1 an.", "Nodule. Follow-up ultrasound in 12 months is recommended."],
+      ["Nodule, scan de contrôle dans 24 mois.", "Nodule. Follow-up CT in 2 years is recommended."]
+    ].forEach(([said, written]) => same("same plan in other words " + written, imp(written, said), []));
+    check("another biopsy guidance is flagged", imp("CT-guided biopsy is recommended.", "Biopsie échoguidée recommandée.").length > 0);
+    check("one year is not one month", imp("Follow-up CT in 1 month is recommended.", "Scan de contrôle dans 1 an.").length > 0);
+    ["Pneumocéphalie et comblement des cellules mastoïdiennes.", "Pneumocephalus with opacified mastoid air cells."]
+      .forEach((s) => check("retrieve pneumocephalus " + s, matches(s).includes("pneumocephalus")));
+    same("clock position is not a timed biopsy", imp("Mass at 3 o'clock.", "Ultrasound-guided biopsy of mass at 3 o'clock."), []);
+    same("a rule age may still be used as a condition", R.audit(withAdvice("If over 50 years old, repeat radiography in 6 weeks.", "pneumonia"), "Pneumonia.", rules), []);
+    same("French legacy labels without template ids", R.labels("fr", {}).impression, "CONCLUSION");
+    check("a typographic dash can become a space between words", !!R.impressionParts(told(["Obtain PET CT."], [{ id: "practice", text: "Obtain PET-CT." }]))[0][0].added);
+    check("a negative referral cannot become a positive one", imp("Surgery advised.", "No surgery necessary.").length > 0);
+    check("no radiograph is different from obtaining one", imp("Radiograph advised.", "No radiograph required.").length > 0);
+    check("annual scan in a finding is checked", R.audit(rep("Annual MRI."), "One year.", rules).length > 0);
+    same("an imaging history is not a plan", imp("No imaging for comparison.", "No prior studies."), []);
+    same("negative referral in translation", imp("No surgical consultation required.", "Consultation chirurgicale non nécessaire."), []);
+    check("an invented exam cannot follow a negative one", imp("CT and MRI advised.", "No MRI needed. CT advised.").length > 0);
+    check("an explicit referral must be kept", imp("Acute appendicitis.", "Appendicite. Avis chirurgical urgent.").length > 0);
+    check("a new exam in a declared CT is flagged", R.audit(withAdvice("Obtain MRI and CT.", "gallbladder-polyp"), "Gallbladder polyp.", rules).length > 0);
+    check("a changed side in an added exam is caught even with two sides", R.audit(withAdvice("Obtain MRI of the left hip."), "Épaule gauche et hanche droite.", rules).length > 0);
+    ["No surgical clips.", "No surgical hardware.", "No biopsy clip.", "No surgical changes.", "No mammographic evidence of malignancy."]
+      .forEach((s) => same("negated observation " + s, imp(s, "Normal."), []));
+    same("a dictated density remains a density in translation", imp("Breast density ACR B.", "Densité mammaire B."), []);
+    check("a changed density is flagged without ACR", imp("Breast density B.", "Densité mammaire C.").length > 0);
+    check("a citation next to the density is flagged", imp("Breast density ACR B. According to ACR.", "Densité mammaire B." ).some((s) => /reference/.test(s)));
     const old = rep("Normal."); delete old.added;
     same("older reports still work", R.audit(old, "Normal.", rules), []);
     return { total, fails };

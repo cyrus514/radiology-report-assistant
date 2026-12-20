@@ -100,7 +100,7 @@
           || /^[ -](?:virgule|point|cent|hundred|thousand|per ?cent|pour cent|demi|half|and a half|week|month|year|day|hour|minute|second\b|centi|[mc]m\b|ml\b|[mk]?g\b|milli|jour|semaine|mois|an\b|annee|heure|minute|seconde|seul|par |x |a \d)/.test(after)
           || !after.trim() ? word : "article";
       }).replace(/\b(\d+|one|une?) seconde?\b/g, "$1 seconds");
-      t = wordsToDigits(t);
+      t = wordsToDigits(t).replace(/\b(?:a|an) (day|week|month|year|hour)\b/g, "1 $1");
     }
     t = dates(t).replace(/\b([1-9]\d*)[ ,](\d{3})(?= *(?:ml|cc|mg|g|gy|mbq|hu|uh)\b)/g, "$1$2")
       .replace(/\b(cubic|square) ((?:centi|milli)met(?:re|er)s?|[cm]m)\b/g, (_, shape, unit) => unit + (shape === "cubic" ? " cubed" : " squared"))
