@@ -1,0 +1,487 @@
+<title>Radiology Report Writer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: reading-room workstation. Shorthand notes on the left, the finished report on the right like a RIS printout. */
+:root {
+  --bg: #eceff3;
+  --surface: #ffffff;
+  --sunk: #f5f7f9;
+  --ink: #15202b;
+  --muted: #586776;
+  --line: #d2d9e0;
+  --accent: #0a6a7e;
+  --accent-ink: #ffffff;
+  --accent-soft: #dff0f3;
+  --flag: #8a5200;
+  --flag-bg: #fff3dc;
+  --flag-line: #f0d29c;
+  --danger: #a3302a;
+  --f-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-label: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-report: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1217; --surface: #141b22; --sunk: #10161c; --ink: #e2e8ee; --muted: #93a2b0;
+    --line: #27323d; --accent: #5cc3d7; --accent-ink: #052a33; --accent-soft: #12323a;
+    --flag: #f2b75e; --flag-bg: #2a2113; --flag-line: #5a4320; --danger: #f08a80;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1217; --surface: #141b22; --sunk: #10161c; --ink: #e2e8ee; --muted: #93a2b0;
+  --line: #27323d; --accent: #5cc3d7; --accent-ink: #052a33; --accent-soft: #12323a;
+  --flag: #f2b75e; --flag-bg: #2a2113; --flag-line: #5a4320; --danger: #f08a80;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-ui); font-size: 15px; line-height: 1.5; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 28px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 18px; }
+.top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 24px; }
+.top h1 { margin: 0; font-family: var(--f-label); font-weight: 600; font-size: 1.75rem; letter-spacing: 0.01em; text-wrap: balance; }
+.top p { margin: 2px 0 0; color: var(--muted); max-width: 62ch; }
+.phi { font-size: 0.85rem; color: var(--muted); border-left: 3px solid var(--line); padding: 2px 0 2px 10px; }
+.grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 18px; align-items: start; }
+@media (max-width: 880px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.panel-head h2 { margin: 0; font-family: var(--f-label); font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+form { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.field label, .opt-label { font-family: var(--f-label); font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.field label small { font-family: var(--f-ui); text-transform: none; letter-spacing: 0; font-weight: 400; }
+input[type="text"], textarea, select { width: 100%; font: inherit; color: var(--ink); background: var(--sunk); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+textarea { resize: vertical; font-family: var(--f-report); font-size: 0.88rem; line-height: 1.55; }
+input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 480px) { .row2 { grid-template-columns: minmax(0, 1fr); } }
+.opts { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: end; padding-top: 2px; }
+.opts .field { flex: 0 1 180px; }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 0.9rem; max-width: 34ch; }
+.check input { margin-top: 4px; accent-color: var(--accent); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button { font: inherit; font-size: 0.9rem; font-weight: 500; border-radius: 6px; padding: 8px 14px; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+button.primary:hover { filter: brightness(1.08); }
+button:disabled { opacity: 0.55; cursor: default; }
+button.ghost { background: transparent; border-color: transparent; color: var(--muted); padding-inline: 8px; }
+button.ghost:hover { color: var(--ink); border-color: var(--line); }
+.mic { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; font-size: 0.78rem; font-family: var(--f-ui); text-transform: none; letter-spacing: 0; border-radius: 999px; }
+.mic .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.mic[aria-pressed="true"] { border-color: var(--danger); color: var(--danger); }
+.mic[aria-pressed="true"] .dot { background: var(--danger); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .mic[aria-pressed="true"] .dot { animation: none; } }
+.partial { font-family: var(--f-report); font-size: 0.82rem; color: var(--muted); font-style: italic; min-height: 0; }
+.hint { font-size: 0.82rem; color: var(--muted); margin: 0; }
+.status { font-size: 0.85rem; color: var(--muted); }
+.status.err { color: var(--danger); }
+.chip { font-family: var(--f-label); font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.chip.example { background: var(--flag-bg); color: var(--flag); }
+.head-left { display: flex; align-items: center; gap: 10px; }
+.flags { margin: 14px 16px 0; padding: 10px 12px; background: var(--flag-bg); border: 1px solid var(--flag-line); border-radius: 8px; color: var(--ink); font-size: 0.88rem; }
+.flags strong { display: block; font-family: var(--f-label); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--flag); margin-bottom: 4px; }
+.flags ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.report-scroll { overflow-x: auto; }
+.report { font-family: var(--f-report); font-size: 0.9rem; line-height: 1.65; padding: 18px 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+.report .sec-title { font-weight: 600; letter-spacing: 0.04em; }
+.report p { margin: 0; }
+.report .kv { display: block; }
+.report .kv .sec-title { margin-right: 0.6ch; }
+.report .finding { display: block; }
+.report .finding b { font-weight: 600; }
+.report ol { margin: 4px 0 0; padding-left: 3ch; display: flex; flex-direction: column; gap: 4px; }
+.report .block { display: flex; flex-direction: column; gap: 6px; }
+.empty { color: var(--muted); font-family: var(--f-ui); font-size: 0.95rem; padding: 40px 20px; text-align: center; }
+.basic-note { margin: 14px 16px 0; font-size: 0.85rem; color: var(--muted); }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Radiology Report Writer</h1>
+      <p>Write your findings in shorthand. You get back a formally worded report built only from what you wrote, with anything extra flagged for review.</p>
+    </div>
+  </header>
+  <div class="phi">Leave out names, MRNs, dates of birth and other patient identifiers. Your notes are sent to Claude on your own account to write the report.</div>
+
+  <main class="grid">
+    <section class="panel" aria-labelledby="in-h">
+      <div class="panel-head"><h2 id="in-h">Your notes</h2></div>
+      <form id="f" autocomplete="off">
+        <div class="field">
+          <label for="exam">Exam</label>
+          <input type="text" id="exam" placeholder="CT chest w/ contrast">
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="indication">Indication</label>
+            <input type="text" id="indication" placeholder="cough x 6 wk, smoker">
+          </div>
+          <div class="field">
+            <label for="comparison">Comparison</label>
+            <input type="text" id="comparison" placeholder="CT chest 03/2025, or none">
+          </div>
+        </div>
+        <div class="field">
+          <label for="technique">Technique <small>optional</small></label>
+          <input type="text" id="technique" placeholder="PE protocol, 1.25 mm, MPRs">
+        </div>
+        <div class="field">
+          <label for="findings">Findings
+            <button type="button" class="mic" id="mic" hidden aria-pressed="false"><span class="dot"></span><span id="mic-label">Dictate</span></button>
+          </label>
+          <textarea id="findings" rows="9" placeholder="One finding per line. Abbreviations are fine.&#10;RUL spiculated nodule 1.8 cm, new&#10;no LAD&#10;small R eff"></textarea>
+          <div class="partial" id="partial" aria-live="polite"></div>
+        </div>
+        <div class="field">
+          <label for="impression">Impression / recs <small>optional, drafted from findings if left blank</small></label>
+          <textarea id="impression" rows="3" placeholder="suspicious RUL nodule, rec PET/CT"></textarea>
+        </div>
+        <div class="opts">
+          <div class="field">
+            <label for="style">Wording</label>
+            <select id="style">
+              <option value="concise">Concise</option>
+              <option value="standard" selected>Standard</option>
+              <option value="detailed">Full sentences</option>
+            </select>
+          </div>
+          <label class="check" for="normals"><input type="checkbox" id="normals"><span>Add standard normal statements for structures I didn't mention</span></label>
+        </div>
+        <div class="actions">
+          <button type="submit" class="primary" id="go">Write report</button>
+          <button type="button" id="stop" hidden>Stop</button>
+          <button type="button" class="ghost" id="example">Load example</button>
+          <button type="button" class="ghost" id="clear">Clear</button>
+          <span class="status" id="status" role="status"></span>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="out-h">
+      <div class="panel-head">
+        <div class="head-left"><h2 id="out-h">Report</h2><span class="chip" id="chip" hidden></span></div>
+        <button type="button" id="copy">Copy report</button>
+      </div>
+      <p class="basic-note" id="basic-note" hidden></p>
+      <div class="flags" id="flags" hidden><strong>Check before signing</strong><ul id="flag-list"></ul></div>
+      <div class="report-scroll"><article class="report" id="report"></article></div>
+    </section>
+  </main>
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const F = { exam: $("exam"), indication: $("indication"), comparison: $("comparison"), technique: $("technique"), findings: $("findings"), impression: $("impression"), style: $("style"), normals: $("normals") };
+  const reportEl = $("report"), flagsEl = $("flags"), flagList = $("flag-list"), chip = $("chip"), statusEl = $("status"), basicNote = $("basic-note");
+  const goBtn = $("go"), stopBtn = $("stop");
+  let current = null;
+  let sample = null, sampleChecked = false;
+
+  const EXAMPLE_INPUT = {
+    exam: "CT chest w/ IV contrast",
+    indication: "62M smoker, persistent cough x 6 wk",
+    comparison: "CT chest 03/2025",
+    technique: "",
+    findings: "RUL spiculated nodule 1.8 cm, new since prior\nmild centrilobular emphysema, upper lobes\nsmall R eff\nno LAD\nheart nl size, no pericardial eff\nT7 old compression fx, unchanged",
+    impression: "suspicious RUL nodule, rec PET/CT",
+    style: "standard",
+    normals: false
+  };
+  const EXAMPLE_REPORT = {
+    examination: "CT chest with intravenous contrast.",
+    indication: "62-year-old male smoker with persistent cough for 6 weeks.",
+    comparison: "CT chest, March 2025.",
+    technique: "CT of the chest was performed following the administration of intravenous contrast.",
+    findings: [
+      { heading: "Lungs and airways", text: "There is a 1.8 cm spiculated nodule in the right upper lobe, new since the prior examination. Mild centrilobular emphysema is present in the upper lobes." },
+      { heading: "Pleura", text: "Small right pleural effusion." },
+      { heading: "Mediastinum and hila", text: "No lymphadenopathy." },
+      { heading: "Heart and pericardium", text: "The heart is normal in size. No pericardial effusion." },
+      { heading: "Bones", text: "Chronic compression fracture of the T7 vertebral body, unchanged from the prior examination." }
+    ],
+    impression: [
+      "New 1.8 cm spiculated right upper lobe nodule, suspicious for malignancy. PET/CT is recommended for further evaluation."
+    ],
+    flags: [
+      "\"Old\" T7 fracture was worded as \"chronic\".",
+      "Technique sentence was written from the exam name only; add slice thickness or reformats if you used them."
+    ]
+  };
+
+  /* ---------- rendering ---------- */
+  function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function str(v) { return typeof v === "string" ? v.trim() : (v == null ? "" : String(v).trim()); }
+
+  function normalize(r) {
+    r = r && typeof r === "object" ? r : {};
+    const findings = Array.isArray(r.findings) ? r.findings.map((f) => typeof f === "string" ? { heading: "", text: str(f) } : { heading: str(f && f.heading), text: str(f && f.text) }).filter((f) => f.text) : [];
+    const impression = Array.isArray(r.impression) ? r.impression.map(str).filter(Boolean) : (str(r.impression) ? [str(r.impression)] : []);
+    const flags = Array.isArray(r.flags) ? r.flags.map(str).filter(Boolean) : [];
+    return { examination: str(r.examination), indication: str(r.indication), comparison: str(r.comparison), technique: str(r.technique), findings, impression, flags };
+  }
+
+  function render(r, mode) {
+    current = r;
+    reportEl.replaceChildren();
+    const kv = (label, value) => {
+      if (!value) return;
+      const p = el("p", "kv");
+      p.append(el("span", "sec-title", label + ":"), document.createTextNode(value));
+      reportEl.append(p);
+    };
+    kv("EXAMINATION", r.examination);
+    kv("CLINICAL INDICATION", r.indication);
+    kv("COMPARISON", r.comparison);
+    kv("TECHNIQUE", r.technique);
+    if (r.findings.length) {
+      const b = el("div", "block");
+      b.append(el("span", "sec-title", "FINDINGS:"));
+      r.findings.forEach((f) => {
+        const p = el("p", "finding");
+        if (f.heading) { p.append(el("b", null, f.heading + ": ")); }
+        p.append(document.createTextNode(f.text));
+        b.append(p);
+      });
+      reportEl.append(b);
+    }
+    if (r.impression.length) {
+      const b = el("div", "block");
+      b.append(el("span", "sec-title", "IMPRESSION:"));
+      const ol = el("ol");
+      r.impression.forEach((i) => ol.append(el("li", null, i)));
+      b.append(ol);
+      reportEl.append(b);
+    }
+    flagList.replaceChildren();
+    r.flags.forEach((f) => flagList.append(el("li", null, f)));
+    flagsEl.hidden = r.flags.length === 0;
+    chip.hidden = false;
+    chip.className = "chip" + (mode === "example" ? " example" : "");
+    chip.textContent = mode === "example" ? "Example" : mode === "basic" ? "Basic format" : "From your notes";
+  }
+
+  function renderEmpty() {
+    current = null;
+    reportEl.replaceChildren(el("p", "empty", "Your report appears here after you press Write report."));
+    flagsEl.hidden = true; chip.hidden = true; basicNote.hidden = true;
+  }
+
+  function toPlain(r) {
+    const out = [];
+    if (r.examination) out.push("EXAMINATION: " + r.examination);
+    if (r.indication) out.push("CLINICAL INDICATION: " + r.indication);
+    if (r.comparison) out.push("COMPARISON: " + r.comparison);
+    if (r.technique) out.push("TECHNIQUE: " + r.technique);
+    if (r.findings.length) {
+      out.push("", "FINDINGS:");
+      r.findings.forEach((f) => out.push((f.heading ? f.heading + ": " : "") + f.text));
+    }
+    if (r.impression.length) {
+      out.push("", "IMPRESSION:");
+      r.impression.forEach((i, n) => out.push((n + 1) + ". " + i));
+    }
+    return out.join("\n").replace(/^\n+/, "");
+  }
+
+  /* ---------- basic formatting (when Claude isn't available) ---------- */
+  const ABBR = [
+    [/\bRUL\b/g, "right upper lobe"], [/\bRML\b/g, "right middle lobe"], [/\bRLL\b/g, "right lower lobe"],
+    [/\bLUL\b/g, "left upper lobe"], [/\bLLL\b/g, "left lower lobe"], [/\bLAD\b/g, "lymphadenopathy"],
+    [/\bLNs\b/g, "lymph nodes"], [/\bLN\b/g, "lymph node"], [/\bPTX\b/gi, "pneumothorax"],
+    [/\bGGO\b/g, "ground-glass opacity"], [/\bSBO\b/g, "small bowel obstruction"], [/\bCBD\b/g, "common bile duct"],
+    [/\bGB\b/g, "gallbladder"], [/\bPE\b/g, "pulmonary embolism"], [/\bDVT\b/g, "deep venous thrombosis"],
+    [/\bAAA\b/g, "abdominal aortic aneurysm"], [/\bIVC\b/g, "inferior vena cava"], [/\bCHF\b/g, "congestive heart failure"],
+    [/\bw\/o\b/gi, "without"], [/\bw\//gi, "with "], [/\bb\/l\b/gi, "bilateral"], [/\bbilat\b/gi, "bilateral"],
+    [/\bs\/p\b/gi, "status post"], [/\bc\/w\b/gi, "consistent with"], [/\br\/o\b/gi, "rule out"], [/\bhx\b/gi, "history"],
+    [/\bddx\b/gi, "differential diagnosis"], [/\bfx\b/gi, "fracture"], [/\bfxs\b/gi, "fractures"], [/\beff\b/gi, "effusion"],
+    [/\bnml?\b/gi, "normal"], [/\bunchg\b/gi, "unchanged"], [/\bprev\b/gi, "previous"], [/\bapprox\b/gi, "approximately"],
+    [/\bmod\b/gi, "moderate"], [/\bsm\b/gi, "small"], [/\blg\b/gi, "large"], [/\brec\b/gi, "recommend"],
+    [/\bsig\b/gi, "significant"], [/\babd\b/gi, "abdomen"], [/\bR\b/g, "right"], [/\bL\b/g, "left"]
+  ];
+  function expand(s) { let t = s; ABBR.forEach(([re, rep]) => { t = t.replace(re, rep); }); return t.replace(/\s{2,}/g, " ").trim(); }
+  function sentence(s) { let t = expand(s); if (!t) return ""; t = t.charAt(0).toUpperCase() + t.slice(1); if (!/[.!?]$/.test(t)) t += "."; return t; }
+  function lines(s) { return s.split(/\n|;/).map((x) => x.trim().replace(/^[-*•]\s*/, "")).filter(Boolean); }
+  function basicFormat(n) {
+    const imp = lines(n.impression).map(sentence);
+    return normalize({
+      examination: sentence(n.exam), indication: sentence(n.indication), comparison: sentence(n.comparison), technique: sentence(n.technique),
+      findings: lines(n.findings).map((t) => ({ heading: "", text: sentence(t) })),
+      impression: imp.length ? imp : [],
+      flags: imp.length ? [] : ["No impression was written. Add one before signing."]
+    });
+  }
+
+  /* ---------- prompt ---------- */
+  function buildPrompt(n) {
+    const styleText = {
+      concise: "Concise: short standard fragments where radiologists normally use them (\"No pneumothorax.\"), full sentences only for positive findings.",
+      standard: "Standard: the usual mix of short normal statements and full sentences for positive findings.",
+      detailed: "Full sentences throughout. Longer sentences must not add any facts."
+    }[n.style] || "";
+    return [
+      "You are turning a radiologist's shorthand notes into the formal wording of a radiology report. The radiologist has already made every finding and decision; your job is wording and layout only.",
+      "",
+      "RULES",
+      "1. Use only facts in the notes. Never add findings, measurements, locations, severities, comparisons, diagnoses, differentials or recommendations that are not stated.",
+      "2. Keep every number, unit, side, vertebral or segment level, series/image number and date exactly as given.",
+      "3. Expand abbreviations into standard radiology terms (RUL = right upper lobe, LAD = lymphadenopathy, nl = normal, fx = fracture, eff = effusion, R/L = right/left). If an abbreviation could mean more than one thing, pick the meaning that fits the exam and add a flag naming it.",
+      "4. Group findings under the standard anatomic headings for this exam, in the usual order. Use only headings that have content.",
+      n.normals
+        ? "5. Add the standard normal statements for the main structures of this exam that the notes do not mention, in the usual places. List each added normal statement in flags so the radiologist can confirm it."
+        : "5. Do not add statements about structures the notes do not mention.",
+      n.impression.trim()
+        ? "6. Build the impression from the radiologist's impression notes only: expanded into formal wording, numbered, most important first. Do not add impression items they did not write."
+        : "6. No impression notes were given. Draft a numbered impression that summarizes the clinically significant findings from the notes, most important first, without adding interpretation or recommendations that are not in the notes. Add a flag saying the impression was drafted for them.",
+      "7. Do not make up a technique. If technique notes are given, write them formally. If not, write one plain sentence based on the exam name only and add a flag saying so.",
+      "8. Write the indication and comparison formally (e.g. \"03/2025\" may become \"March 2025\"). If comparison is blank or says none, use \"None.\"",
+      "9. flags: list every place where you went beyond a direct restatement of the notes (reworded meaning such as old -> chronic, added normals, inferred heading choices that change meaning, ambiguous shorthand, anything that looks inconsistent such as a left/right mismatch between findings and impression). Keep each flag to one short sentence. Use an empty list if there is nothing to flag.",
+      "",
+      "WORDING STYLE: " + styleText,
+      "",
+      "Reply with only a JSON object of this shape:",
+      "{\"examination\": string, \"indication\": string, \"comparison\": string, \"technique\": string, \"findings\": [{\"heading\": string, \"text\": string}], \"impression\": [string], \"flags\": [string]}",
+      "",
+      "NOTES",
+      "Exam: " + (n.exam || "(not given)"),
+      "Indication: " + (n.indication || "(not given)"),
+      "Comparison: " + (n.comparison || "(not given)"),
+      "Technique notes: " + (n.technique || "(not given)"),
+      "Findings notes:",
+      n.findings,
+      "Impression / recommendation notes: " + (n.impression || "(not given)")
+    ].join("\n");
+  }
+
+  /* ---------- form state ---------- */
+  function readForm() {
+    return { exam: F.exam.value.trim(), indication: F.indication.value.trim(), comparison: F.comparison.value.trim(), technique: F.technique.value.trim(), findings: F.findings.value.trim(), impression: F.impression.value.trim(), style: F.style.value, normals: F.normals.checked };
+  }
+  function fillForm(v) {
+    ["exam", "indication", "comparison", "technique", "findings", "impression"].forEach((k) => { F[k].value = v[k] || ""; });
+    F.style.value = v.style || "standard"; F.normals.checked = !!v.normals;
+  }
+  const KEY = "rrw-draft-v1";
+  function saveDraft() { try { localStorage.setItem(KEY, JSON.stringify(readForm())); } catch (e) {} }
+  function loadDraft() { try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+  let saveT; document.getElementById("f").addEventListener("input", () => { clearTimeout(saveT); saveT = setTimeout(saveDraft, 400); });
+
+  function setStatus(t, err) { statusEl.textContent = t || ""; statusEl.className = "status" + (err ? " err" : ""); }
+
+  /* ---------- Claude ---------- */
+  function getSample() {
+    if (sampleChecked) return Promise.resolve(sample);
+    if (!window.claude || typeof window.claude.use !== "function") { sampleChecked = true; return Promise.resolve(null); }
+    return window.claude.use("sample").then((s) => { sample = s; sampleChecked = true; return s; }).catch(() => { sampleChecked = true; return null; });
+  }
+  getSample();
+
+  const ERR = {
+    rate_limited: "Too many requests right now. Wait a moment and press Write report again.",
+    session_expired: "Your Claude session expired. Sign in again, then press Write report.",
+    refused: "Claude couldn't write this one. Rephrase the notes and try again.",
+    invalid_json: "The report came back in the wrong shape. Press Write report to try again.",
+    empty_completion: "Nothing came back. Check the notes and try again.",
+    prompt_too_large: "The notes are too long. Shorten them and try again.",
+    upstream_error: "The connection dropped. Press Write report to try again."
+  };
+  const UNAVAILABLE = ["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed"];
+
+  let ctl = null;
+  function useBasic(n, why) {
+    render(basicFormat(n), "basic");
+    basicNote.hidden = false;
+    basicNote.textContent = why + " This is basic formatting: abbreviations expanded and sentences tidied, without rewording into report language.";
+  }
+
+  document.getElementById("f").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const n = readForm();
+    if (!n.findings) { setStatus("Add at least one finding first.", true); F.findings.focus(); return; }
+    saveDraft();
+    const s = await getSample();
+    if (!s) { useBasic(n, "Claude isn't available in this view."); setStatus(""); return; }
+    ctl = new AbortController();
+    goBtn.disabled = true; stopBtn.hidden = false; setStatus("Writing report…");
+    try {
+      const r = await s.json(buildPrompt(n), { signal: ctl.signal, onText: () => setStatus("Writing report…") });
+      basicNote.hidden = true;
+      const norm = normalize(r);
+      if (!norm.findings.length && !norm.impression.length) throw { code: "invalid_json" };
+      render(norm, "claude");
+      setStatus("Done. Read it through before you sign.");
+    } catch (err) {
+      const code = err && err.code;
+      if (code === "cancelled") setStatus("Stopped.");
+      else if (UNAVAILABLE.includes(code)) { sample = null; useBasic(n, "Claude wasn't allowed for this page."); setStatus(""); }
+      else setStatus(ERR[code] || ERR.upstream_error, true);
+    } finally {
+      goBtn.disabled = false; stopBtn.hidden = true; ctl = null;
+    }
+  });
+  stopBtn.addEventListener("click", () => { if (ctl) ctl.abort(); });
+
+  $("example").addEventListener("click", () => { fillForm(EXAMPLE_INPUT); saveDraft(); render(normalize(EXAMPLE_REPORT), "example"); basicNote.hidden = true; setStatus(""); });
+  $("clear").addEventListener("click", () => { fillForm({ style: F.style.value, normals: F.normals.checked }); saveDraft(); renderEmpty(); setStatus(""); F.exam.focus(); });
+
+  $("copy").addEventListener("click", async () => {
+    const b = $("copy");
+    if (!current) { setStatus("Nothing to copy yet.", true); return; }
+    const text = toPlain(current);
+    try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; }
+    catch (e) {
+      const range = document.createRange(); range.selectNodeContents(reportEl);
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      b.textContent = "Selected, press Ctrl+C";
+    }
+    setTimeout(() => { b.textContent = "Copy report"; }, 2200);
+  });
+
+  /* ---------- dictation ---------- */
+  const mic = $("mic"), micLabel = $("mic-label"), partial = $("partial");
+  let dict = null, dictState = "idle", target = F.findings;
+  [F.findings, F.impression, F.indication, F.technique, F.comparison, F.exam].forEach((f) => f.addEventListener("focus", () => { target = f; }));
+  if (window.claude && typeof window.claude.use === "function") {
+    window.claude.use("dictation").then((d) => {
+      if (!d) return;
+      dict = d; mic.hidden = false;
+      d.onPartial(({ text }) => { partial.textContent = text; });
+      d.onFinal(({ text }) => {
+        const t = target || F.findings;
+        let add = text;
+        if (!t.value) add = add.replace(/^\s+/, "");
+        t.value += add; partial.textContent = "";
+        saveDraft();
+      });
+      d.onState(({ state, reason }) => {
+        dictState = state;
+        const on = state !== "idle";
+        mic.setAttribute("aria-pressed", on ? "true" : "false");
+        micLabel.textContent = state === "listening" ? "Stop" : state === "starting" ? "Starting…" : state === "finishing" ? "Finishing…" : "Dictate";
+        if (state === "idle") {
+          partial.textContent = "";
+          if (reason === "not_granted" || reason === "unavailable") mic.hidden = true;
+          else if (reason === "rate_limited" || reason === "upstream_error") setStatus("Dictation stopped. Try the mic again in a moment.", true);
+        }
+      });
+    }).catch(() => {});
+  }
+  mic.addEventListener("mousedown", (e) => e.preventDefault()); // keep focus on the field being dictated into
+  mic.addEventListener("click", () => {
+    if (!dict) return;
+    if (dictState !== "idle") { dict.stop().catch(() => {}); return; }
+    dict.start().catch((e) => { if (e && e.code === "not_granted") mic.hidden = true; });
+  });
+
+  /* ---------- first view ---------- */
+  const draft = loadDraft();
+  if (draft && draft.findings && draft.findings !== EXAMPLE_INPUT.findings) { fillForm(draft); renderEmpty(); }
+  else { fillForm(EXAMPLE_INPUT); render(normalize(EXAMPLE_REPORT), "example"); }
+})();
+</script>
