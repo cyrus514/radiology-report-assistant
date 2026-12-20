@@ -28,7 +28,7 @@ microlithiasis|Testicular microlithiasis|microlith+test;microlith+scrot|Isolated
 testicular-mass|Solid testicular mass|testic+mass;testic+lesion;testic+nodul;intratestic+mass;intratestic+lesion;testis+mass|Refer a solid testicular mass to urology and obtain tumour markers.|P|
 diverticulitis|Diverticulitis|diverticulit|After complicated diverticulitis or a first episode, recommend colonoscopy in 6–8 weeks if none recently.|S|aga
 bile-duct|Common bile duct|bile+duct;choledoque;voie+biliaire;cbd;vbp|At ≥7 mm check liver tests and obtain MRCP for abnormal tests or obstructive signs. Up to 10 mm may be normal after cholecystectomy.|S|bile-duct
-pneumocephalus|Pneumocephalus with otomastoiditis|pneumocephal+otomastoid;pneumocephal+mastoid;pneumocephal+oto+mastoid;pneumencephal+otomastoid;pneumencephal+mastoid;pneumo+cephal+otomastoid|With pneumocephalus and otomastoiditis obtain thin-section CT of the temporal bones and mastoids to look for a tegmen tympani defect connecting the middle ear and intracranial space. Consider contrast MRI for suspected intracranial complications and ENT or neurosurgical assessment.|S|tegmen
+pneumocephalus|Pneumocephalus with otomastoiditis|pneumocephal+otomastoid;pneumatocephal+mastoid;pneumatocephal+otomastoid;pneumocephal+mastoid;pneumocephal+oto+mastoid;pneumencephal+otomastoid;pneumencephal+mastoid;pneumo+cephal+otomastoid|With pneumocephalus and otomastoiditis obtain thin-section CT of the temporal bones and mastoids to look for a tegmen tympani defect connecting the middle ear and intracranial space. Consider contrast MRI for suspected intracranial complications and ENT or neurosurgical assessment.|S|tegmen
 pneumonia|Pneumonia|pneumonia;pneumonie;pneumopath+infect|In smokers or those over 50 years recommend a chest radiograph at about 6 weeks to confirm resolution.|S|pneumonia
 birads|BI-RADS|birads|Only for a dictated category. For 0 obtain further imaging, for 3 follow up at 6 months and for 4–5 recommend biopsy.|S|birads
 pirads|PI-RADS|pirads|Only for a dictated PI-RADS 4 or 5, recommend biopsy.|S|acr-rads,acr40
@@ -37,7 +37,7 @@ lirads|LI-RADS|lirads;lr+hepati;lr+liver|Only use a dictated category. Check the
 cadrads|CAD-RADS|cadrads|Only use a dictated category. Check that the plan fits the stated category without inferring a category or interval.|S|cadrads
 appendicitis|Acute appendicitis|appendicit|Acute appendicitis warrants urgent surgical consultation.|P|
 cholecystitis|Acute cholecystitis|cholecystit|Acute cholecystitis warrants urgent surgical assessment.|P|
-bowel|Bowel obstruction or ischemia|bowel+obstruct;intestin+obstruct;occlusion+intestin;sbo;bowel+isch;isch+intestin;isch+mesenter|Bowel obstruction or ischemia warrants urgent surgical assessment.|P|
+bowel|Bowel obstruction or ischemia|bowel+obstruct;intestin+obstruct;occlusion+intestin;occlusion+grele;obstruct+grele;occlusion+digestiv;sbo;bowel+isch;isch+intestin;isch+mesenter|Bowel obstruction or ischemia warrants urgent surgical assessment.|P|
 free-air|Free intraperitoneal air|pneumoperito;free+air;air+libre|Free intraperitoneal air warrants urgent surgical assessment.|P|
 aorta-emergency|Aortic dissection or rupture|aort+dissect;aort+rupt;aort+rompu;aaa+rupt;aaa+rompu|Aortic dissection or rupture requires emergency assessment.|P|
 pulmonary-embolism|Pulmonary embolism|pulmon+embol;embol+chest;embol+ctpa;embol+thorac;embol+lung|Pulmonary embolism warrants urgent assessment.|P|

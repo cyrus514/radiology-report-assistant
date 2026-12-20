@@ -283,12 +283,13 @@
     return facts;
   }
 
-  /* Use the same exact, whole sentences for checking, underlining and removal.
+  /* Use the same whole sentences for checking, underlining and removal.
      Each declaration accounts for just one occurrence, even across items. */
+  const sameWords = (s) => fold(s).replace(/[^a-z0-9]+/g, " ").trim(); // a missing full stop or another dash is still the same sentence
   function impressionParts(report) {
     const pending = (report.added || []).slice();
     return report.impression.map((line) => line.split(/(?<=[.!?])\s+/).map((text) => {
-      const i = pending.findIndex((a) => a.text === text);
+      const i = pending.findIndex((a) => sameWords(a.text) === sameWords(text));
       return { text, added: i < 0 ? null : pending.splice(i, 1)[0] };
     }));
   }
@@ -305,7 +306,7 @@
   function advice(line) {
     const s = fold(line).replace(/[-‑–/]/g, " ").trim();
     const follow = /\b(?:follow ?up|suivi|controle|surveillance)\b/.test(s);
-    const cue = /\b(?:recomm[ae]nd\w*|advis[ed]\w*|conseill\w*|preconis\w*|obtain|refer|referral|consultation|avis (?:chirurgical|specialise|urgent|orthopedique)|a prevoir|a completer|a controler|urgent (?:assessment|evaluation)|prise en charge urgente)\b/.test(s);
+    const cue = /\b(?:recomm[ae]nd\w*|correlation|correler|advis[ed]\w*|conseill\w*|preconis\w*|obtain|refer|referral|consultation|avis (?:chirurgical|specialise|urgent|orthopedique)|a prevoir|a completer|a controler|urgent (?:assessment|evaluation)|prise en charge urgente)\b/.test(s);
     const timed = /\b(?:in|at|dans|a) (?:\d+|six|twelve|douze|three|trois|one|un) (?:months?|mois|weeks?|semaines?|years?|ans?)\b/.test(s);
     const actions = ACTIONS.map((re, i) => re.test(s) ? i : -1).filter((i) => i >= 0);
     if (cue) return actions;
