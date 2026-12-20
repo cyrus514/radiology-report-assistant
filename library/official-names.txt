@@ -1,0 +1,407 @@
+E3|Adrenal Nodule
+E11|MR Rectal Tumor Imaging
+E13|SAR: Primary Rectal Cancer Staging on MRI
+E14|Pediatric Bone Age
+E19|Inflammatory Sinus
+E20|Brain Imaging - Multiple Sclerosis
+E21|Spine Instability Neuroplastic Score (SINS)
+E22|CT Stroke
+E24|Cervical Lymph Nodes
+E26|Acute Appendicitis
+E32|Hip Osteolysis
+E40|Odontoid Fracture
+E44|Pneumothorax
+E47|Stener Lesion
+E48|Tarsal Coalition
+E49|Tarsometatarsal Joint
+E51|Scoliosis
+E53|Mapping Veins for Cardiac Ablation Planning
+E62|Hip Subsidence
+E68|Periprosthetic Hip Lucency
+E76|Pneumonia
+E80|Pulmonary Embolism
+E86|MR Brain Leukoariosis (Fazekas Scale)
+E89|Epidural Hematoma
+E92|Craniosynostosis
+E99|Incidental Pulmonary Nodules
+E101|Cervical Rib
+E104|Identification and Characterization of Vena Cava Filters
+E106|Genu Varus and Valgus Quantification
+E115|Glioma
+E118|Ventriculoperitoneal Shunt Assessment
+E126|Acute Aortic Syndrome
+E128|Subdural Hematoma
+E137|Cardiac Amyloid
+E138|Acute Diverticulitis
+E139|Coronary Calcification on CT
+E143|Cholecystitis US
+E145|Coronary CTA
+E149|Liver Elastography on MR
+E151|MTA-Scale for Medial Temporal Lobe Atrophy (Scheltens Classification)
+E152|TI RADS
+E154|LI-RADS
+E159|Choledocholithiasis
+E169|CTA Stroke Brain
+E172|Leg Length Discrepancy
+E178|Small Bowel Obstruction
+E179|Endotracheal Tube Placement
+E182|Pediatric Hip US
+E186|White Matter Lesion in Multiple Sclerosis
+E187|Quantifying Carotid Stenosis on CTA
+E194|Acute Intracranial Hemorrhage
+E195|Pulmonary Nodule
+E207|Pancreatic Cyst on CT
+E209|COVID-19 on Chest CT
+E211|Cerebral Aneurysm on CTA
+E212|Lung Cancer Screening
+E221|MRI Brain Baseline Glioma VASARI Feature
+E223|Spine Multiple Sclerosis on MR
+E224|CT Perfusion Stroke
+E225|Chest Radiograph Airspace Opacities
+E227|Chest Radiograph Pulmonary Nodules
+E229|Humerus Dislocation
+E230|Vertebral Compression Fracture
+E231|Acute Clavicle Fracture
+E232|Humerus Fracture
+E233|Acute Rib Fracture
+E234|CT Angiogram Neck Carotid Atherosclerotic
+E235|Laryngeal Cancer of the Neck on CT
+E236|MR Lumbar Degenerative Disc Disease
+E237|Chest Radiograph Lines and Tubes
+E239|MRI Prostate Lesion
+E240|Prostate Imaging Reporting and Data System (PI-RADS)
+E241|Breast Calcification
+E243|Breast Cyst
+E245|BI-RADS
+E246|Breast Mass
+E252|Thoracic Aortic Dissection
+E255|Pneumomediastinum
+E261|Chronic Rib Fracture
+E263|Cavitating Mass in Chest
+E264|Aortic Measurements
+E267|Lung-RADS categorization
+E270|Upper Cervical Spine AO Injury Classification in CT
+E271|Thoracolumbar Spine AO Injury Classification on CT (TLICS)
+E272|Traumatic Brain Injury
+E273|Sinus Keros Classification on CT
+E274|Pituitary Post-Operative Sella
+E277|Sella Mass
+E279|AO Spine Subaxial Cervical Spine injury Classification
+E281|Pfirrmann Spine Disc Degeneration Classification
+E282|Spinal Cord Injury on MR
+E284|Breast Focal Asymmetry
+E285|Breast Architectural Distortion
+E286|Emphysema
+E288|Epidural Spinal Cord Compression Scale (ESCC)
+E289|ARIA baseline
+E290|ARIA-E follow-up
+E291|ARIA-H follow-up
+E301|CT Colorectal Cancer Baseline Staging - Oncology Findings
+E306|Peripherally Inserted Central Catheter (PICC)
+E309|Compression Fracture
+E316|Sternal Fracture
+E320|Right Heart Strain
+E328|Usual Interstitial Pneumonia (UIP)
+E329|Ventricular Shunt Catheter
+E355|Gynecomastia
+E357|Image Defined Risk Factors (IDRFs) for neuroblastic tumors
+E370|Mastectomy Breast Implant
+E372|Pediatric Lymphoma Assessment - Lugano and Deauville Criteria
+E383|Intraductal Papillary Mucinous Neoplasm (IPMN)
+E386|Nephrolithiasis
+E389|Salter-Harris Classification in Pediatrics
+E391|Acute Pyelonephritis in Pediatrics Patients
+E396|Tetralogy of Fallot
+E398|Evaluation of Developmental Dysplasia of the Hip (DDH) in Pediatric Patients on Ultrasound
+E399|Slipped Capital Femoral Epiphysis (SCFE)
+E400|Legg-Calve-Perthes Disease (LCPD) Classification
+E406|IVC Filter
+E407|Thyroidectomy
+E408|Pediatric Appendicitis on Ultrasound
+E409|Pediatric Intussusception on Ultrasound
+E410|Pediatric Malrotation and Midgut Volvulus on Ultrasound
+E411|Thyroid Nodule
+E412|Pediatric Hypertrophic Pyloric Stenosis on Ultrasound
+E417|Pulmonary Interstitial Emphysema (PIE)
+E418|Meconium Aspiration Syndrome (MAS)
+E419|Pediatric Urinary Tract Dilation on Ultrasound
+E420|Germinal Matrix Hemorrhage on Ultrasound
+E421|Pediatric Necrotizing Enterocolitis on Ultrasound
+E423|Transient Tachypnea of the Newborn (TTN)
+E426|Respiratory Distress Syndrome (RDS)
+E431|Pediatric Testicular Torsion on Ultrasound
+E432|Pediatric Ovarian Torsion on Ultrasound
+E433|Pediatric Osteomyelitis / MSK infection
+E434|Crohn's Disease on MR Enterography
+E435|Pancreatitis
+E436|Primary Sclerosing Cholangitis (PSC) in Pediatrics
+E437|Whole Body Cancer Screening
+E438|Transposition of Great Arteries
+E439|Ebstein Anomaly in Pediatric patients
+E440|Congenital diaphragmatic hernia in Pediatrics
+E441|Fetal Genitourinary Anomalies
+R1|Generic Report (Diagnostic)
+R4|CT Brain
+R6|CT Appendicitis
+R7|CT Calcium Score
+R11|CT Liver Surveillance
+R13|CT Neck
+R16|CT Onco Lung Mass
+R19|CT Onco Renal Mass
+R25|CT Pulmonary Veins
+R28|CT Renal Stone
+R32|Fleischner Society Guidelines
+R41|MR Ankle
+R43|MR Bladder
+R44|MR Brachial Plexus
+R45|MR Brain
+R47|Cardiac MRI: Right Heart Failure
+R48|Cardiac MRI: Adenosine Stress Protocol
+R49|Cardiac MRI: Function and Viability
+R51|MR Enterography
+R55|MR Hip
+R65|MR Orbits
+R73|MR Wrist
+R79|NM Bone Scan
+R80|NM Hepatobiliary
+R84|PET-CT Oncologic
+R92|US Pelvis
+R94|US Scrotum
+R95|US Thoracentesis
+R98|US Liver - TIPS
+R99|Abdomen Xray
+R100|Abdomen Series
+R101|Bone Age
+R103|Chest Xray - PICC
+R105|Esophagram
+R107|Neonatal Enema
+R108|Peds Swallow
+R109|Peds Upper GI
+R110|Peds VCUG
+R111|Skeletal Survey
+R112|Upper GI
+R116|CT Chest Pulmonary Embolism
+R142|Ankle Xray
+R143|Bone Survey
+R144|Chest Xray - 2 Views
+R148|Foot Xray - Normal
+R151|Hip Xray - Prosthesis
+R152|Knee Xray - Normal
+R153|Knee Xray - Prosthesis
+R154|Shoulder Xray
+R156|Lumbar Spine Xray
+R157|Wrist Xray
+R168|Bladder Reflux
+R170|Ga-67 SPECT
+R171|Gastric Emptying
+R173|Kidney DMSA
+R175|Kidney GFR
+R179|White Blood Cell Scan
+R180|Chest Tube Removal
+R181|CT Facial Bones
+R182|CT Sinuses - Normal
+R184|Hysterosalpingogram
+R186|MR Temporomandibular Joint
+R187|PICC Exchange
+R188|PICC Insertion
+R189|PICC Removal
+R190|Small Bowel
+R192|US Bladder
+R193|US Left Upper Extremity
+R196|US Thyroid FNA
+R221|CT Renal Stones
+R222|Cystogram
+R224|Pelvis
+R226|Skull Xray
+R229|Orbits
+R239|CT Pelvis
+R241|Lumbar Puncture
+R243|Meckel Scan
+R245|Parathyroid Planar Scan
+R246|Parathyroid SPECT
+R247|Tc-99m WBC Scan
+R248|Zevalin In-111 Imaging
+R250|Forearm Xray
+R252|Endoscopic Retrograde Cholangiopancreaticogram (ERCP)
+R253|Endoscopic Retrograde Cholangiogram (ERC)
+R254|Endoscopic Retrograde Pancreaticogram (ERP)
+R256|Gastrostomy Tube Removal
+R263|Paranasal Sinuses
+R264|AAST Kidney Injury Grade
+R265|AAST Liver Injury Grade
+R266|AAST Spleen Injury Grade
+R267|CT DIEP Mapping
+R269|Gastrostomy Tube Exchange
+R270|Nasogastric Tube Placement
+R274|US Carotid Arteries
+R276|US Paracentesis
+R278|Bilateral Wrist Xray
+R279|Left Wrist Xray
+R280|Right Wrist Xray
+R283|US Carotid Arteries (with Stenosis Calculator)
+R285|CT-guided Biopsy
+R287|US Kidney Biopsy Guidance
+R288|US Liver Biopsy
+R297|Communication of Actionable Findings
+R298|US Early Pregnancy
+R299|MR Left Hip
+R303|MR Right Knee
+R305|MR Right Wrist
+R306|MR Left Wrist
+R307|US Pancreas Transplant
+R313|Rachis Cervical
+R50023|Shoulder Radiographs
+R50112|CT HCC screening
+R50113|CT HCC Screening
+R50121|ABD_PEL CT
+R50122|CT Abdomen & Pelvis
+R50123|Rachis Cervical
+R50161|Scanner cérvical
+R50165|Scanner cervical
+R50167|Fluoroscopic-guided gastrostomy tube exchange
+R50198|Ultrasound Scrotal
+R50199|CT angio abdomen - live liver donor
+R50200|CBCT Odontogenic Tumor
+R50205|mpMRI of the prostate gland
+R50255|Cervical Cancer Follow-Up CT
+R50257|Cervical Cancer Staging MRI
+R50258|Endometrial Cancer Staging CT
+R50264|Trophoblastic Diseases CT
+R50267|Vaginal Cancer MRI
+R50268|Vulvar Cancer MRI
+R50271|Rad Chest 2 Views
+R50280|CT Cirrhosis Module
+R50315|CT Acute pancreatitis
+R50319|Placenta accreta evaluation MRI
+R50509|Chest radiograph for tuberculosis
+R50510|Fluoroscopic Feeding Tube
+R50511|CT Chest ILD
+R50512|CT Chest PE
+R50513|CT Chest PE
+R50514|CT Chest w Contrast
+R50515|CT Chest wo Contrast
+R50516|CT Abdomen & Pelvis w Contrast
+R50517|CT IVP
+R50518|CT KUB (CT Stone Study)
+R50519|CT Renal Donor
+R50520|CTA AP with Runoff
+R50521|CT Stone Study
+R50522|US - 1st Trimester
+R50523|MR Pelvis w and wo contrast - Rectal Cancer
+R50527|MRA Neck
+R50528|US Neonatal Head
+R50529|CT Brain
+R50530|US Kidneys
+R50531|US Pelvis
+R50532|US Scrotum
+R50533|US Thyroid
+R50583|MR Total Spine
+R50584|CT Cervical Spine WO Contrast
+R50585|CT Lumbar Spine WO Contrast
+R50586|CT Thoracic Spine WO Contrast
+R50587|MR Cervical and Thoracic Spine W Contrast
+R50588|MR Cervical and Thoracic Spine WO Contrast
+R50589|MR Cervical Spine W Contrast
+R50590|MR Cervical Spine WO Contrast
+R50591|MR Lumbar Spine W Contrast
+R50592|MR Lumbar Spine
+R50593|MR Thoracic Spine W Contrast
+R50594|MR Thoracic Spine
+R50595|MR Total Spine W Contrast - Drop Metastasis
+R50596|MR Total Spine - Sagittal Screen
+R50597|MR Total Spine - Tethered Cord
+R50613|CT Sinus WO Contrast - Preoperative
+R50614|CT Sinus
+R50615|CT Temporal Bones WO Contrast - Preoperative Cochlear Implant
+R50616|CT Temporal Bones WO Contrast
+R50617|CT Agiography Head and Neck Vessels W Contrast
+R50618|CT Angiography Head W Contrast
+R50619|CT Angiography Neck W Contrast
+R50620|CT Angiography Head and Neck W Contrast - Stroke Protocol
+R50621|CTV Head W Contrast
+R50622|MRA Head W Contrast
+R50623|MRA Head WO Contrast
+R50624|MRA Neck W Contrast
+R50625|MRA Neck WO Contrast
+R50626|MR Brachial Plexus WO and WO Contrast
+R50627|MR Brachial Plexus WO Contrast
+R50628|MR Brain - Adult Epilepsy
+R50629|MR Brain - Cranial Nerve 5
+R50630|MR Brain - Cranial Nerve 7
+R50631|MR Brain MRA Head - Cranial Nerves 3, 4, 6
+R50632|MR Brain W Contrast
+R50633|MR Brain - Dementia
+R50634|MR Brain - Developmental Delay
+R50635|MR Brain - Fast Protocol
+R50636|MR Brain - Headache
+R50637|MR Brain and MRA Head and Neck - PHACE Syndrome
+R50638|MR Brain and MRA Head and Neck
+R50640|MR Brain and MRV Head
+R50641|MR Brain WO and W Contrast - Multiple Sclerosis Follow-up
+R50642|MR Brain WO Contrast - Multiple Sclerosis Follow-up
+R50643|MR Brain W Contrast - Multiple Slerosis Screening
+R50644|MR Brain - Multiple Sclerosis Screening
+R50645|MR Brain - Pediatric Epilepsy
+R50646|MR Brain - Pediatric
+R50647|MR Brain - Pulsatile Tinnitus
+R50648|MR Brain W/O Contrast
+R50649|MR Cervical Spine W Contrast - Multiple Sclerosis Followup
+R50650|MR Cervical Spine - Multiple Sclerosis Screening
+R50651|MR Brain - Fetal
+R50652|MR Internal Auditory Canal - Cholesteatoma
+R50653|MR Internal Auditory Canal - Followup
+R50654|MR Internal Auditory Canal W Contrast - Screening
+R50655|MR Internal Auditory Canal - Screening
+R50656|MR Lumbosacral Plexus WO and W Contrast
+R50657|MR Lumbosacral Plexus
+R50658|MR and MRA Neck W Contrast - Horner's Syndrome
+R50659|MR Neck WO and W Contrast - Cancer Follow-up
+R50660|MR Neck WO and W Contrast - Cancer Initial
+R50661|MR Neck WO and W Contrast
+R50662|MR Orbits and Brain WO and W Contrast
+R50663|MR Sella WO and W Contrast - Preoperative
+R50664|MR Sella
+R50665|MR Sinus WO and W Contrast
+R50666|MR Skull Base WO and W Contrast
+R50667|MR Temporomandibular Joints W Contrast
+R50668|MR Temporomandibular Joints WO Contrast
+R50669|CT Facial Bones W Contrast
+R50670|CT Facial Bones - Trauma
+R50671|CT Head W Contrast
+R50672|CT Head WO Contrast
+R50673|CT Neck WO and W Contrast - 4D Parathyroid
+R50674|CT Neck W Contrast
+R50675|CT Neck WO Contrast
+R50676|CT Orbits W Contrast
+R50677|CT Orbits WO Contrast
+R50779|CT AbdPel- Appendicitis
+R50792|MR Elastography - Liver
+R50797|CT Wrist/Hand - Avulsion Fracture
+R50798|XRay Wrist/Hand - Avulsion Fracture
+R50799|MR or CT Enterography - Crohn’s Disease
+R50801|CT Neck - Primary Hyperparathyroidism (PHPT) - Parathyroid 4D CT
+R50812|MR Adnexal Mass
+R50814|Xray Ankle and Foot Fracture - Pediatric
+R50819|CT Upper Extremity - Glenoid Bone Stock and Version
+R50820|CT Chest - COVID-19
+R50821|MRI Pelvis - Cervical Cancer
+R50822|MR Brachial Plexus
+R50826|CXR COVID-19
+R50829|CT Angiography or CT Enterography - GI Bleed
+R50830|CT report - COVID-19
+R50831|CT Angiography Transcatheter Mitral Valve Replacement
+R50833|CT Knee
+R50835|Cervical Cancer Follow Up MRI
+R50836|Endometrial Cancer Staging MRI
+R50837|Ovarian Cancer Staging MRI
+R50838|Ovarian Cancer Follow Up MRI
+R50839|Ovarian Cancer Staging CT
+R50840|Ovarian Cancer Follow Up CT
+R50841|Trophoblastic Diseases MRI
+R50842|Uterine Malformations MRI
+R50843|MR Internal Auditory Canal Postoperative
+R50844|CT Mastoid and Middle Ear Postoperative
+R50856|MR Kidney and Abdomen Renal Mass
+R50857|CT Kidney and Abdomen Renal Mass
+R50860|CT and MR Liver - LI-RADS
+R50866|CTA Heart Fractional Flow Reserve

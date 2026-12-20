@@ -1,0 +1,114 @@
+acr2|ACR: image-guided drainage and aspiration|acr
+acr3|ACR: image-guided needle biopsy|acr
+acr4|ACR: MRI of the adult spine|acr
+acr9|ACR: contrast enema in adults|acr
+acr10|ACR: MRI of the fingers and toes|acr
+acr14|ACR: modified barium swallow|acr
+acr15|ACR: contrast small bowel examination|acr
+acr17|ACR: cardiac PET/CT|acr
+acr18|ACR: DOTATATE PET/CT|acr
+acr19|ACR: nuclear medicine imaging of infection and inflammation|acr
+acr21|ACR: therapy with radiopharmaceuticals|acr
+acr29|ACR: treatment of thyroid disease with I-131|acr
+acr32|ACR: radioembolization of liver malignancies|acr
+acr33|ACR: CT colonography in adults|acr
+acr35|ACR: cardiac scintigraphy|acr
+acr38|ACR: lung cancer screening CT|acr
+acr39|ACR: reporting of interventional radiology procedures|acr
+acr40|ACR: MRI of the prostate|acr
+acr41|ACR: MRI of the soft tissues of the pelvis|acr
+acr43|ACR: voiding cystourethrography in children|acr
+acr46|ACR: esophagram and upper GI in adults|acr
+acr47|ACR: therapy with radium-223|acr
+acr48|ACR: dual-energy X-ray absorptiometry|acr
+acr52|ACR: parathyroid scintigraphy|acr
+acr60|ACR: thyroid scintigraphy and uptake|acr
+acr64|ACR: myelography and cisternography|acr
+acr67|ACR: MRI of the brain|acr
+acr68|ACR: endovascular thrombectomy in acute stroke|acr
+acr69|ACR: body MR angiography|acr
+acr71|ACR: brain PET/CT in dementia|acr
+acr74|ACR: communication of diagnostic imaging findings|acr
+acr75|ACR: CT enterography|acr
+acr78|ACR: adult cystography and urethrography|acr
+acr80|ACR: gastrointestinal, hepatic and splenic scintigraphy|acr
+acr83|ACR: high-resolution CT of the lungs|acr
+acr85|ACR: lutetium-177 DOTATATE therapy|acr
+acr86|ACR: MR enterography|acr
+acr87|ACR: MRI of the abdomen|acr
+acr88|ACR: MRI of bone and soft-tissue tumors|acr
+acr89|ACR: fetal MRI|acr
+acr90|ACR: MRI of the knee|acr
+acr91|ACR: MRI of the liver|acr
+acr92|ACR: neuroendocrine tumor scintigraphy|acr
+acr93|ACR: radionuclide cystography|acr
+acr96|ACR: esophagram and upper GI in children|acr
+acr98|ACR: ultrasound of the prostate|acr
+acr102|ACR: non-breast MRI-guided procedures|acr
+acr106|ACR: MRI of extremity infections|acr
+acr113|ACR: PSMA therapy|acr
+acr126|ACR: hepatobiliary scintigraphy|acr
+acr127|ACR: bone scan|acr
+acr128|ACR: arteriography|acr
+acr133|ACR: CT of the spine|acr
+acr134|ACR: dopamine transporter SPECT|acr
+acr138|ACR: functional MRI of the brain|acr
+acr139|ACR: hysterosalpingography|acr
+acr143|ACR: management of dialysis access|acr
+acr151|ACR: renal scintigraphy|acr
+acr154|ACR: TIPS|acr
+acr156|ACR: CT of traumatic brain injury|acr
+acr161|ACR: vertebral augmentation|acr
+acr164|ACR: body CT angiography|acr
+acr166|ACR: cardiac CT|acr
+acr167|ACR: cervicocerebral catheter angiography|acr
+acr168|ACR: CT of the abdomen and pelvis|acr
+acr173|ACR: FDG PET/CT in oncology|acr
+acr177|ACR: IVC filter placement|acr
+acr178|ACR: MRI of the ankle and hindfoot|acr
+acr179|ACR: cardiac MRI|acr
+acr181|ACR: contrast enema in children|acr
+acr182|ACR: percutaneous nephrostomy|acr
+acr184|ACR: renal artery angioplasty and stenting|acr
+acr187|ACR: brain perfusion SPECT|acr
+acr193|ACR: MRI of the hip and pelvis|acr
+acr202|ACR: image-guided epidural steroid injection|acr
+acr207|ACR: PSMA PET/CT|acr
+acr208|ACR: amyloid-related imaging abnormalities (ARIA)|acr
+acr-msk|ACR and Jefferson: musculoskeletal MRI report forms|https://edge.sitecorecloud.io/americancoldf5f-acrorgf92a-productioncb02-3650/media/ACR/Files/Education/Course-Materials/MSK-MR/Dictations---Structured-Reports/Templates__Jefferson.pdf
+acr-rads|ACR: Reporting and Data Systems (RADS)|https://www.acr.org/Clinical-Resources/Clinical-Tools-and-Reference/Reporting-and-Data-Systems
+adpkd|Kidney volume in polycystic kidney disease (review)|https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7060877/
+aium|AIUM: ultrasound practice parameters|https://www.aium.org/resources/practice-parameters
+aium-msk|AIUM: musculoskeletal ultrasound|https://www.aium.org/resources/practice-parameters/musculoskeletal
+asas|ASAS: how to report sacroiliac joint MRI|https://pubmed.ncbi.nlm.nih.gov/38860891/
+asnc|ASNC: standardized nuclear cardiology reporting|https://www.asnc.org/wp-content/uploads/2024/06/s12350-017-1057-y.pdf
+birads|ACR: BI-RADS|https://www.acr.org/Clinical-Resources/Clinical-Tools-and-Reference/Reporting-and-Data-Systems/BI-RADS
+birads-us|ACR: reporting breast ultrasound|https://accreditationsupport.acr.org/support/solutions/articles/11000067043-reporting-breast-ultrasound
+cadrads|CAD-RADS 2.0 consensus|https://pmc.ncbi.nlm.nih.gov/articles/PMC9627235
+crads|C-RADS 2023 update|https://pubmed.ncbi.nlm.nih.gov/38289209/
+defeco|European consensus on pelvic floor MRI|https://pmc.ncbi.nlm.nih.gov/articles/PMC5374191
+enzian|#Enzian classification and MRI|https://pmc.ncbi.nlm.nih.gov/articles/PMC10323073
+fibroid|MRI report template for uterine fibroids (FIGO)|https://pubmed.ncbi.nlm.nih.gov/33385249/
+fistula|MRI of perianal fistula, structured report|https://pmc.ncbi.nlm.nih.gov/articles/PMC7932983
+ir-report|SIR: quality guidelines for the procedure report|https://geiselmed.dartmouth.edu/radiology/wp-content/uploads/sites/47/2021/07/Quality-Improvement-Guidelines-for-the-IR-Procedure-Report.pdf
+iscd|ISCD: sample adult DXA report|https://iscd.org/wp-content/uploads/2025/03/US-ADULT-DXA-SAMPLE-REPORT-2025.pdf
+lungrads|ACR: Lung-RADS|https://www.acr.org/Clinical-Resources/Clinical-Tools-and-Reference/Reporting-and-Data-Systems/Lung-RADS
+mbs|MBSImP: modified barium swallow components|https://link.springer.com/doi/10.1007/s00455-008-9185-9
+mrcp|RCR: MRCP reporting audit|https://www.rcr.ac.uk/career-development/audit-quality-improvement/auditlive-radiology-templates/audit-of-magnetic-resonance-cholangiopancreatography-mrcp-in-the-evaluation-of-pancreaticobiliary-disease/
+myrads|MY-RADS: whole-body MRI in myeloma|https://pubs.rsna.org/doi/full/10.1148/radiol.2019181949
+ndx|NDX Imaging: sample reports|https://ndximaging.com/radiology-reads/sample-reports/
+ob|ACR, ACOG, AIUM and SRU: standard obstetrical ultrasound|https://gravitas.acr.org/PPTS/DownloadPreviewDocument?DocId=28
+panc|Pancreatic cancer reporting template (consensus)|https://pubmed.ncbi.nlm.nih.gov/24354378/
+petct|FDG PET/CT reporting guidance|https://jnm.snmjournals.org/node/20013
+promise|PROMISE V2: prostate cancer molecular imaging|https://portal.fis.tum.de/en/publications/second-version-of-the-prostate-cancer-molecular-imaging-standardi/
+pubalgia|Imaging of groin pain (review)|https://pmc.ncbi.nlm.nih.gov/articles/PMC5582693
+radshare|RadShare templates|https://radshare.net/templates
+renal-nm|SNMMI and EANM: diuretic renal scintigraphy in adults|https://pmc.ncbi.nlm.nih.gov/articles/PMC6020824
+scct-tavr|CT planning before TAVI (consensus)|https://link.springer.com/article/10.1007/s00330-019-06357-8
+scoliosis|RCR: scoliosis reporting audit|https://www.rcr.ac.uk/career-development/audit-quality-improvement/auditlive-radiology-templates/scoliosis-reporting-an-audit/
+shoulder|Structured reporting of shoulder MRI|https://link.springer.com/doi/10.1007/s00330-017-4778-z
+sru-dvt|SRU: ultrasound for leg vein thrombosis (consensus)|https://experts.arizona.edu/en/publications/ultrasound-for-lower-extremity-deep-venous-thrombosis-multidiscip/
+strads|ACR: Soft Tissue-RADS|https://www.acr.org/Clinical-Resources/Clinical-Tools-and-Reference/Reporting-and-Data-Systems/Soft-Tissue-RADS
+svs|SVS: aortic reporting standards|https://vascular.org/node/181
+thyroid-nm|EANM: thyroid scintigraphy|https://link.springer.com/10.1007/s00259-019-04472-8
+vq|ACR: lung scintigraphy|https://gravitas.acr.org/PPTS/GetDocumentView?docId=20
