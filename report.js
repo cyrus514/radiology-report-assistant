@@ -133,8 +133,9 @@
       else if (tag === "CHECK") { const c = item(line); if (c && !/^(none|aucun|nothing|empty)\.?$/i.test(c)) cur.check.push(c); }
       else { const k = tag.toLowerCase(); if (typeof cur[k] === "string") cur[k] = (cur[k] + " " + v).trim(); }
     };
-    String(text || "").split(/\r?\n/).forEach((line) => {
-      const m = /^\s*@@\s*([A-Z]+)\s*(.*)$/.exec(line);
+    String(text || "").split(/\r?\n/).forEach((raw) => {
+      const line = raw.replace(/\*\*|`/g, "");
+      const m = /^\s*@@\s*([A-Z]+)\s*:?\s*(.*)$/.exec(line);
       if (!m) { if (!/^\s*@@?[A-Z]*\s*$/.test(line) || !line.trim()) add(line); return; }
       tag = m[1];
       if (tag === "REPORT") { cur = emptyReport(); out.reports.push(cur); }
@@ -156,12 +157,18 @@
     const known = new Set(numbers(src));
     src.split(/[^a-z]+/).forEach((w) => { if (WORDS[w]) known.add(WORDS[w]); });
     const body = [report.title, report.indication, report.comparison, report.technique].concat(report.findings.map((f) => f.heading + " " + f.text), report.impression).join(" \n ");
-    const ok = (n) => known.has(n) || known.has(Math.round(n * 100) / 10) || known.has(n / 10) || (n >= 2000 && known.has(n - 2000));
-    const odd = [...new Set(numbers(plain(body)).filter((n) => !ok(n)))];
+    /* 18 mm may be written 1.8 cm, but 1.8 mm or 180 mm is a mistake. In "2 x 3 cm" the unit belongs to both numbers. */
+    const measures = (s) => [...s.matchAll(/(\d+(?:[.,]\d+)?)(?=(?:\s*(?:x|by|par|sur)\s*\d+(?:[.,]\d+)?)*\s*-?(cm|mm|centim|millim)?)/g)].map((m) => [parseFloat(m[1].replace(",", ".")), m[2] ? m[2][0] : ""]);
+    const inMm = ([n, unit]) => Math.round(n * (unit === "c" ? 10 : 1) * 100) / 100;
+    const sizes = new Set(measures(src).filter((x) => x[1]).map(inMm));
+    const ok = (x) => known.has(x[0]) || (x[1] && sizes.has(inMm(x))) || (x[0] >= 2000 && known.has(x[0] - 2000));
+    const odd = [...new Set(measures(plain(body)).filter((x) => !ok(x)).map((x) => x[0]))];
     if (odd.length) flags.push((odd.length > 1 ? "Numbers " : "Number ") + odd.join(", ") + (odd.length > 1 ? " are" : " is") + " not in your dictation as written.");
     const b = plain(body), both = /\b(bilat\w*|both|deux cotes)\b/.test(src);
-    if (!both && /\b(left|gauche)\b/.test(b) && !/\b(left|gauche?s?|lt|l)\b/.test(src)) flags.push("The report says left, but your dictation doesn't.");
-    if (!both && /\b(right|droite?s?)\b/.test(b) && !/\b(right|droite?s?|rt|r)\b/.test(src)) flags.push("The report says right, but your dictation doesn't.");
+    /* Only a capital L or R standing alone is a side: the one in "l'épaule" is not. */
+    const lone = (c) => new RegExp("(^|\\s)" + c + "(?=[\\s.,;]|$)").test(dictated);
+    if (!both && /\b(left|gauche)\b/.test(b) && !/\b(left|gauches?|lt)\b/.test(src) && !lone("L")) flags.push("The report says left, but your dictation doesn't.");
+    if (!both && /\b(right|droite?s?)\b/.test(b) && !/\b(right|droite?s?|rt)\b/.test(src) && !lone("R")) flags.push("The report says right, but your dictation doesn't.");
     if (/\[[^\]]*\]|_{3,}/.test(body)) flags.push("The report still has a blank or bracket to fill in.");
     return flags;
   }

@@ -56,6 +56,12 @@
     check("a new number is flagged", R.audit(rep("A 9 mm tear."), "déchirure de 6 mm").some((f) => f.includes("9")));
     check("a wrong side is flagged", R.audit(rep("Tear of the left meniscus."), "genou droit, déchirure").some((f) => f.includes("left")));
     same("a French side is understood", R.audit(rep("Right knee."), "genou droit"), []);
+    check("a French article is not a side", R.audit(rep("Left shoulder."), "IRM de l'épaule droite").some((f) => f.includes("left")));
+    same("a lone capital L is a side", R.audit(rep("Left shoulder."), "L shoulder"), []);
+    check("a tenfold error is flagged", R.audit(rep("Nodule of 1.8 mm."), "nodule de 18 mm").length === 1 && R.audit(rep("Nodule of 180 mm."), "nodule de 18 mm").length === 1);
+    same("cm and mm are both understood", R.audit(rep("Mass of 2.1 x 3 cm."), "masse de 21 x 30 mm"), []);
+    same("reads a tag with a colon", R.parse("@@REPORT:\n@@TITLE: CT\n@@FINDINGS:\nLiver: Normal.\n@@END").reports[0].findings, [{ heading: "Liver", text: "Normal." }]);
+    same("reads tags in bold", R.parse("**@@REPORT**\n**@@USES** `mr-knee`\n@@TITLE x").reports[0].uses, ["mr-knee"]);
     check("a placeholder is flagged", R.audit(rep("Measures [size]."), "mesure").length === 1);
     return { total, fails };
   }

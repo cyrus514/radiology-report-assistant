@@ -80,5 +80,16 @@
 {"want":"mr-knee","t":"Genou droit. Déchirure du ligament croisé antérieur. Contusion osseuse du condyle externe en hypersignal T2."},
 {"want":"mr-lspine","t":"IRM lombaire comparée au scan du 12/03/2024. Hernie discale foraminale gauche L4-L5 stable."},
 {"want":"us-hernia","t":"Échographie inguinale droite. Hernie inguinale indirecte réductible contenant de la graisse."},
+{"want":"mr-shoulder","t":"IRM de l'épaule droite. Infiltration graisseuse du supra-épineux grade 2."},
+{"want":"mr-prostate","t":"IRM de la prostate. Biopsie antérieure négative. PSA 8. Lésion PI-RADS 4."},
+{"want":"ct-abdpelvis","t":"TDM abdominale. Ablation de la vésicule biliaire. Foie normal."},
+{"want":"us-breast","t":"Échographie du sein droit. Masse BI-RADS 5, biopsie recommandée."},
+{"want":"us-thyroid","t":"Échographie de la thyroïde. Nodule droit TI-RADS 5, cytoponction recommandée."},
+{"want":"ct-biopsy","t":"CT-guided biopsy of a right lung nodule. Coaxial 19G."},
+{"want":"ir-liver-biopsy","t":"Biopsie du foie sous échographie. 16 G."},
+{"want":"mg-diagnostic","t":"Mammogram diagnostic left. Palpable lump. Spot compression. BI-RADS 4."},
+{"want":["mr-tspine","mr-lspine"],"t":"IRM dorsolombaire. Fracture de L1."},
+{"want":"us-ob-early","t":"Échographie pelvienne endovaginale. Grossesse intra-utérine de 7 semaines."},
+{"want":"us-pelvis","t":"Échographie pelvienne. Douleur depuis 6 semaines. Utérus normal."},
 {"want":"mr-hip","t":"MRI left hip. Femoral head avascular necrosis involving 30 percent of the surface, no collapse."}
 ]
