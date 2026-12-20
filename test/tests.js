@@ -343,6 +343,21 @@
     same("an added sentence without its full stop can still be removed", R.impressionParts(told(["Polyp. No follow-up is required."], [{ id: "practice", text: "No follow-up is required" }]))[0].map((s) => !!s.added), [false, true]);
     [["Pneumatocéphalie avec oto-mastoïdite gauche", "pneumocephalus"], ["Occlusion du grêle", "bowel"], ["Micro polype de 3 mm de la vésicule biliaire", "gallbladder-polyp"]]
       .forEach(([said, id]) => check("guidance for " + said, R.guidance(said, rules).some((g) => g.k === id)));
+    [[["Suspicious nodule. PET-CT is recommended. Thoracic surgery consultation is recommended."], "Nodule suspect. TEP scan et consultation en chirurgie thoracique recommandés"],
+      [["Stable nodule at 2-year follow-up."], "Nodule stable au suivi de 2 ans"],
+      [["Polyp. No follow-up is required.", "Nodule. PET-CT is recommended."], "Pas de suivi nécessaire pour le polype, TEP scan recommandé pour le nodule"],
+      [["Breast density ACR B."], "Densité mammaire ACR B"], [["Normal growth, AGA."], "Foetus AGA, croissance normale"],
+      [["Polyp. No follow-up is required."], "Polype, aucun suivi nécessaire"], [["Polyp. No follow-up is required."], "Polype. Un suivi n'est pas nécessaire"],
+      [["Polyp. No follow-up MRI is required."], "Polype. Suivi non nécessaire."]]
+      .forEach(([line, said]) => same("no false advice warning: " + line.join(" "), R.audit(told(line, []), said, rules), []));
+    [["Nodule. CT in 3 months is recommended.", "Nodule. Aucun suivi nécessaire dans 3 mois"], ["Nodule. PET-CT is recommended. Chest CT is recommended.", "Nodule, TEP scan recommandé"],
+      ["Nodule. No follow-up is required.", "Nodule, suivi recommandé"], ["Nodule. No follow-up per ACR.", "Nodule, aucun suivi nécessaire"],
+      ["Polyp. No follow-up is required. Cyst. No follow-up is required.", "Polype, aucun suivi. Kyste."]]
+      .forEach(([line, said]) => check("advice warning: " + line, R.audit(told([line], []), said, rules).length > 0));
+    ["- n/a", "- (none)", "- empty", "- none |", "None added.", "- Aucune."].forEach((e) => same("empty list of additions " + e, read("@@IMPRESSION\n- a\n@@ADDED\n" + e + "\n@@CHECK").check, []));
+    same("a plain ADDED heading stays out of the report", read("@@IMPRESSION\n- Polyp. No follow-up.\nADDED:\n- Practice | No follow-up.").added, [{ id: "practice", text: "No follow-up." }]);
+    [["Angioscan. Embolie segmentaire du LID", "pulmonary-embolism"], ["Anévrysme de la communicante antérieure", "brain-aneurysm"], ["HSA diffuse", "hemorrhage"], ["Tassement de L1 récent", "vertebral"]]
+      .forEach(([said, id]) => check("guidance for " + said, R.guidance(said, rules).some((g) => g.k === id)));
     same("a finding that correlates with another exam is not advice", R.audit(told(["Lesion correlates with the ultrasound finding."], []), "Lésion vue en échographie", rules), []);
     check("distinct recommendation ids", ruleIds.size === rules.length && rules.length > 0);
     check("recommendations have a basis and sources", rules.every((g) => g.t && g.r && g.w && /^[GSP]$/.test(g.b) &&
@@ -385,7 +400,8 @@
     same("French additions", polyp.added, [{ id: "gallbladder-polyp", text: line }]);
     same("rule permits interval", R.audit(polyp, "Polype vésiculaire.", rules), []);
     const withAdvice = (text, id = "practice") => Object.assign(R.emptyReport(), { impression: ["Nodule. " + text], added: [{ id, text }] });
-    same("side in added sentence excluded", R.audit(withAdvice("Obtain MRI of the left hip."), "", rules), []);
+    check("wrong side in an added sentence", R.audit(withAdvice("Obtain MRI of the left hip."), "Douleur de la hanche droite.", rules).some((s) => /left/.test(s)));
+    same("right side in an added sentence", R.audit(withAdvice("Obtain MRI of the left hip."), "Douleur de la hanche gauche.", rules), []);
     same("dictated interval in addition", R.audit(withAdvice("Repeat CT in six months."), "Six mois.", rules), []);
     check("wrong interval unit", R.audit(withAdvice("Repeat US in 12 weeks.", "gallbladder-polyp"), "", rules).some((s) => /12/.test(s)));
     check("cannot borrow from another rule", R.audit(withAdvice("Repeat CT in 12 months.", "appendicitis"), "", rules).some((s) => /12/.test(s)));

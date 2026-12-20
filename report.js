@@ -84,7 +84,7 @@
       "11. Keep it short: the affected levels or structures and the key findings only, most important first. The detail stays in the findings; do not repeat it.",
       advise ? [
         "12. Preserve the meaning of a dictated conclusion or write one from the findings without new interpretation. Keep every dictated recommendation with its meaning. Compare it with the applicable guidance. If the interval, exam or urgency clearly differs, keep it as dictated and add one @@CHECK line explaining the difference.",
-        "Only for a finding without a recommendation, add one short sentence to that finding's impression item if it changes what the referring doctor does: urgent action, a necessary test or follow-up, or avoiding needless follow-up of a benign finding often followed for nothing. For the last case use wording like “No further imaging follow-up is required.”",
+        "Only for a finding without a recommendation, add one short separate sentence to that finding's impression item if it changes what the referring doctor does: urgent action, a necessary test or follow-up, or avoiding needless follow-up of a benign finding often followed for nothing. For the last case use wording like “No further imaging follow-up is required.”",
         "At most 2 added recommendations per report, one sentence each, most important first. None for normal exams, plain degenerative changes, known or already treated disease, stable or negated findings. Never add “clinical correlation recommended”.",
         "Use only applicable guidance. Beyond the list you may suggest another exam when it clearly answers the question raised by the findings, for example thin-section temporal bone CT for a tegmen tympani defect with pneumocephalus and otomastoiditis.",
         "If risk, age, menopausal status, cancer history or another needed fact is missing, use short conditional wording or omit the recommendation and add a @@CHECK line. Never invent the fact or ask a question just for this.",
@@ -156,6 +156,8 @@
 
   const clean = (s) => s.replace(/\*\*/g, "").trim();
   const item = (s) => clean(s).replace(/^([-*•]|\d+[.)])\s+/, "");
+  // What the model writes when a list is empty.
+  const EMPTY = /^[(\s]*(?:[-–—.]*|(?:none|aucune?|nothing|rien|empty)(?: added| to check| à vérifier| ajoutée?)?|n\/a)[|.)\s]*$/i;
   const emptyReport = () => ({ lang: "", title: "", indication: "", comparison: "", technique: "", findings: [], impression: [], added: [], check: [], uses: [], fit: "", why: "" });
 
   /* Safe to call on a partial answer. */
@@ -199,16 +201,16 @@
       else if (tag === "IMPRESSION") append(cur.impression, line);
       else if (tag === "ADDED") {
         const value = item(line), sep = value.indexOf("|");
-        if (sep > 0 && value.slice(sep + 1).trim()) cur.added.push({ id: value.slice(0, sep).trim(), text: value.slice(sep + 1).trim() });
+        if (sep > 0 && value.slice(sep + 1).trim()) cur.added.push({ id: value.slice(0, sep).trim().toLowerCase(), text: value.slice(sep + 1).trim() });
         else if (cur.added.length && /^\s+\S/.test(line) && sep < 0) cur.added[cur.added.length - 1].text += " " + value;
-        else if (!/^(-|none|aucune?|rien)\.?$/i.test(value)) cur.check.push("Check the incomplete recommendation entry.");
+        else if (!EMPTY.test(value)) cur.check.push("Check the incomplete recommendation entry.");
       }
-      else if (tag === "CHECK") { const c = item(line); if (!/^([-–—.]*|none|aucune?|nothing(?: to check)?|rien(?: à vérifier)?|empty|n\/a)\.?$/i.test(c)) append(cur.check, line); }
+      else if (tag === "CHECK") { const c = item(line); if (!EMPTY.test(c)) append(cur.check, line); }
       else { const k = tag.toLowerCase(); if (typeof cur[k] === "string") cur[k] = (cur[k] + " " + v).trim(); }
     };
     String(text || "").split(/\r\n?|\n|[ \t]+(?=@@\p{L})/u).forEach((raw) => {
       const line = raw.replace(/\*\*|\x60/g, "").replace(/^\s*#+\s*(?=@@)/, "");
-      const plain = cur && /^(FINDINGS|IMPRESSION)$/.test(tag) && /^\s*(IMPRESSION|CONCLUSION|OPINION|CHECKS?|CHECKLIST)\s*:\s*(.*)$/i.exec(line);
+      const plain = cur && /^(FINDINGS|IMPRESSION)$/.test(tag) && /^\s*(IMPRESSION|CONCLUSION|OPINION|ADDED|CHECKS?|CHECKLIST)\s*:\s*(.*)$/i.exec(line);
       const m = plain || /^\s*@@\s*([\p{L}_-]+)\s*:?\s*(.*)$/u.exec(line);
       if (!m) { if (!/^\s*@@?[A-Z]*\s*$/i.test(line)) add(line); return; }
       const name = fold(m[1]).toUpperCase();
@@ -303,17 +305,24 @@
     /\b(?:refer\w*|consult\w*|avis|orienter|adresser|chirurg\w*|surg\w*)\b/,
     /\b(?:colonoscopy|coloscopie)\b/, /\b(?:mrcp|cholangio\w*)\b/
   ];
+  const CARE = "(?:follow ?up|imaging|imagerie|suivi|controle|surveillance|work ?up|bilan|evaluation|investigations?)";
+  const NOTHING_NEEDED = new RegExp("\\b(?:no|aucune?|sans|without|pas (?:de |d.)?)\\s*(?:\\w+ ){0,2}?" + CARE + "\\b|\\b" + CARE + "(?: [\\w'’]+){0,3}? (?:not|non|pas)\\b", "g");
+  const plainWords = (s) => fold(s).replace(/[-‑–/]/g, " ").replace(/\b(?:pet|tep) (?:ct|tdm|scan)\b/g, "pet").trim();
+  /* Null when the line gives no advice. Otherwise the exams and referrals it names, and whether it only says that nothing is needed. */
   function advice(line) {
-    const s = fold(line).replace(/[-‑–/]/g, " ").trim();
+    const s = plainWords(line), actions = plan(s);
+    return actions && { actions, none: s.search(NOTHING_NEEDED) >= 0 && (!actions.length || !/[,;]|\b(?:but|mais)\b/.test(s)) };
+  }
+  function plan(s) {
     const follow = /\b(?:follow ?up|suivi|controle|surveillance)\b/.test(s);
     const cue = /\b(?:recomm[ae]nd\w*|correlation|correler|advis[ed]\w*|conseill\w*|preconis\w*|obtain|refer|referral|consultation|avis (?:chirurgical|specialise|urgent|orthopedique)|a prevoir|a completer|a controler|urgent (?:assessment|evaluation)|prise en charge urgente)\b/.test(s);
     const timed = /\b(?:in|at|dans|a) (?:\d+|six|twelve|douze|three|trois|one|un) (?:months?|mois|weeks?|semaines?|years?|ans?)\b/.test(s);
     const actions = ACTIONS.map((re, i) => re.test(s) ? i : -1).filter((i) => i >= 0);
     if (cue) return actions;
-    if (/\b(?:on|at|since|during) (?:\w+ )?(?:follow ?up|repeat)\b|\b(?:au|en|lors du) (?:suivi|controle)\b|\b(?:follow ?up|repeat|suivi|controle).*(?:shows?|demonstrates?|reveals?|montre|stable|unchanged)\b/.test(s)) return null;
+    if (/\b(?:stable|stability|unchanged|inchange\w*|resol\w*|improv\w*)\b[^,;]* (?:on|at|since|during|over) (?:\w+ ){0,3}follow ?up\b|\b(?:on|at|since|during) (?:\w+ )?(?:follow ?up|repeat)\b|\b(?:au|en|lors du) (?:suivi|controle)\b|\b(?:follow ?up|repeat|suivi|controle).*(?:shows?|demonstrates?|reveals?|montre|stable|unchanged)\b/.test(s)) return null;
     const test = actions.length || /\b(?:imaging|imagerie|assessment|evaluation|bilan|investigations?)\b/.test(s);
-    const plan = /\b(?:consider(?:er)?|envisager|warrant\w*|indique\w*|indicated|required|needed|necessary|necessaire|repeat|repeter|a faire|suggested|suggeree?|urgent\w*)\b/.test(s);
-    return follow || (test && (timed || plan)) ? actions : null;
+    const needed = /\b(?:consider(?:er)?|envisager|warrant\w*|indique\w*|indicated|required|needed|necessary|necessaire|repeat|repeter|a faire|suggested|suggeree?|urgent\w*)\b/.test(s);
+    return follow || (test && (timed || needed)) ? actions : null;
   }
 
   function checkAdvice(report, parts, dictated, body, rules, flags) {
@@ -327,16 +336,21 @@
       const odd = numbers(a.text).filter((q) => !allowed.has(q.key));
       if (odd.length) flags.push("Check the added recommendation. " + odd.map((q) => q.as).join(", ") + " not found in the dictation or cited rule.");
     });
-    if (/\b(?:literature|litterature|guidelines?|lignes directrices|fleischner|bone[- ]?rads|sru|sogc|esur|svs|acc\/aha|american college of radiology|canadian association of radiologists|society of radiologists|selon (?:les )?recommandations)\b/.test(fold(body)) ||
-        /\b(?:ACR(?! (?:TI[- ]?RADS|[1-6]))|CAR|AGA|RSNA)\b/.test(body)) flags.push("Remove the guideline or literature reference from the report.");
-    const plans = dictated.split(/[;\n]|(?<=[.!?])\s+/).map(advice).filter(Boolean);
+    // ACR is also a breast density scale and AGA a normal fetal size, so those two may stay when dictated.
+    const named = (body.match(/\b(?:ACR(?! (?:TI[- ]?RADS|[1-6]))|CAR|AGA|RSNA)\b/g) || []).some((s) => !/^(?:ACR|AGA)$/.test(s) || !new RegExp("\\b" + s + "\\b", "i").test(dictated));
+    if (named || /\b(?:literature|litterature|guidelines?|lignes directrices|fleischner|bone[- ]?rads|sru|sogc|esur|svs|acc\/aha|american college of radiology|canadian association of radiologists|society of radiologists|selon (?:les )?recommandations)\b/.test(fold(body))) flags.push("Remove the guideline or literature reference from the report.");
+    // Each dictated action allows one in the report, even when several were dictated in one sentence.
+    const plans = dictated.split(/[;\n]|(?<=[.!?])\s+/).map(advice).filter((p) => p && !p.none);
+    let nothing = (plainWords(dictated).match(NOTHING_NEEDED) || []).length;
     sentences.forEach(({ text, added }) => {
       if (added) return;
-      const actions = advice(text);
-      if (!actions) return;
-      const i = plans.findIndex((plan) => !actions.length || !plan.length || actions.some((a) => plan.includes(a)));
-      if (i < 0) flags.push("Check this recommendation. It appears neither dictated nor declared as added: " + text);
-      else plans.splice(i, 1);
+      const wrote = advice(text);
+      if (!wrote || (wrote.none && nothing-- > 0)) return;
+      const { actions, none } = wrote;
+      const i = none ? -1 : plans.findIndex((p) => !actions.length || !p.actions.length || actions.some((a) => p.actions.includes(a)));
+      if (i < 0) { flags.push("Check this recommendation. It appears neither dictated nor declared as added: " + text); return; }
+      const left = plans[i].actions.filter((a) => !actions.includes(a));
+      if (!actions.length || !left.length) plans.splice(i, 1); else plans[i].actions = left;
     });
   }
 
@@ -354,11 +368,12 @@
     const odd = [...new Set(numbers(body).filter((q) => !ok(q)).map((q) => q.as))];
     if (odd.length) flags.push((odd.length > 1 ? "Numbers " : "Number ") + odd.join(", ") + (odd.length > 1 ? " are" : " is") + " not in your dictation as written.");
 
-    const src = sides(dictated), written = sides(body);
+    // Guidance never names a side, so an added sentence has to agree with the dictation too.
+    const src = sides(dictated), written = sides(full);
     if (written.left && !src.left) flags.push("The report says left, but your dictation doesn't.");
     if (written.right && !src.right) flags.push("The report says right, but your dictation doesn't.");
     if (src.left && src.right) {
-      const source = sidedFacts(dictated), result = sidedFacts(body);
+      const source = sidedFacts(dictated), result = sidedFacts(full);
       ["left", "right"].forEach((side) => {
         const other = side === "left" ? "right" : "left";
         if ([...result[side]].some((fact) => source[other].has(fact) && !source[side].has(fact))) {
