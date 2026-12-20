@@ -96,9 +96,14 @@
     }
     // PET-CT and ultrasound-guided mammography style names should not count as a plain CT.
     if (mods.has("NM")) mods.delete("CT");
-    const head = e + open;
-    const procedure = / (biops|drainage|ponction|aspiration of|embolis|emboliz|infiltration|barbotage|angioplast|insertion|placement|mise en place|removal|retrait|thoracent|paracent|nephrostom|gastrostom|vertebropl|thrombectom|thrombolys|sclerother|cholecystostom|ablation|localization|reperage|injection)/.test(head)
-      || / (consent|consentement|lidocaine|xylocaine|local anesthe|anesthesie locale|moderate sedation|sous anesthesie|time out|french pigtail|cytoponction|fine needle)/.test(t + e);
+    /* Words such as "biopsie" or "infiltration" mean a procedure only when they name the exam, not once
+       another exam has been named: "IRM de la prostate. Biopsie antérieure négative" is an MRI. */
+    const name = e.trim() ? e : open;
+    const act = / (biops|drainage|ponction|cytoponction|fine needle|aspiration of|embolis|emboliz|infiltration|barbotage|angioplast|insertion|placement|mise en place|removal|retrait|thoracent|paracent|nephrostom|gastrostom|vertebropl|kyphopl|thrombectom|thrombolys|sclerother|cholecystostom|ablation|localization|reperage|injection|picc)/.exec(name);
+    const firstExam = Math.min(...Object.keys(STRONG).map((m) => { const i = matchesAll(STRONG[m], name)[0]; return i === undefined ? Infinity : i; }));
+    const guided = / (guided|guidee?s?|sous (echo|echographie|scan|tdm|irm|fluoroscopie))/.test(name);
+    const procedure = (!!act && (act.index < firstExam || guided))
+      || / (consent|consentement|lidocaine|xylocaine|local anesthe|anesthesie locale|moderate sedation|sous anesthesie|time out)/.test(e + t);
     return { t: e + t, zone, mods, guessed, procedure };
   }
 
@@ -140,7 +145,7 @@
         if (!best) return;
         let s = best.s + Math.min(8, hint.reduce((n, c) => n + (find(c) === 2 ? 2 : find(c) === 1 ? 1.5 : 0), 0));
         let sameMod = null;
-        if (t.m === "IR") { sameMod = ctx.procedure; s += ctx.procedure ? 17 : -18; }
+        if (t.m === "IR") { sameMod = ctx.procedure; s += ctx.procedure ? 17 : -45; }
         else if (t.m === "OT") sameMod = null;
         else if (ctx.mods.size) { sameMod = ctx.mods.has(t.m); s += sameMod ? 15 : ctx.guessed ? -6 : -13; }
         scored.push({ template: t, score: Math.round(s * 10) / 10, full: best.full, named: best.named > 0, sameMod, order });
