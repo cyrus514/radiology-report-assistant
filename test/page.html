@@ -318,6 +318,13 @@ async function open(script, extra) {
   speech.start = () => Promise.reject({ code: "unavailable" });
   p.$("mic").click(); await wait(20);
   check("rejected start suggests language", !p.$("mic").hidden && /language/.test(p.$("status").textContent));
+  const refused = { onPartial() {}, onFinal() {}, onState(f) { refused.state = f; }, stop: async () => {}, start: () => new Promise((_, no) => { refused.no = no; }) };
+  p = await open(async () => REPORT, { dictation: refused });
+  p.$("mic").click(); refused.state({ state: "idle" }); refused.no({ code: "not_granted" }); await wait(20);
+  check("a refusal after a silent idle is explained", /Permissions/.test(p.$("status").textContent));
+  p.$("mic").click(); p.$("clear").click(); refused.no({ code: "dismissed" }); await wait(20);
+  check("a refusal after Clear frees the button", p.$("mic-label").textContent === "Dictate" && p.$("mic").getAttribute("aria-pressed") === "false" && !p.$("go").disabled);
+  p = await open(async () => REPORT, { dictation: speech });
   for (const [code, message] of [["dismissed", /dismissed/], ["rate_limited", /Too many/], ["upstream_error", /connection/],
     ["time_limit", /time limit/], ["hidden", /hidden/], ["no_gesture", /Press Dictate/]]) {
     speech.start = () => Promise.reject({ code });

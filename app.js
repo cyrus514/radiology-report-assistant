@@ -426,7 +426,11 @@
     setStatus(""); recording = m; micState({ state: "starting" });
     try { await dict.start({ language: F.spoken.value }); }
     catch (e) {
-      if (attempt === startAttempt && recording === m) micState({ state: "idle", reason: e && (e.code || e.reason) || "unavailable" });
+      if (attempt !== startAttempt) return;
+      const reason = e && (e.code || e.reason) || "unavailable";
+      // A refusal can come after Clear, or after an idle state without a reason. Neither may leave the button stuck or silent.
+      if (dictState !== "idle") micState({ state: "idle", reason: recording === m ? reason : "stopped" });
+      else if (MIC_ERRORS[reason] && !statusEl.textContent && !ctl && !resetting) setStatus(MIC_ERRORS[reason], true, m);
     }
   }));
 

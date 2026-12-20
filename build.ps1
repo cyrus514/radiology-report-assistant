@@ -1,6 +1,7 @@
 # Turns the text files in library\ into the JSON files the page loads.
 #   .\build.ps1               build, stop on any mistake
 #   .\build.ps1 -RefreshNames also re-download the official RSNA and RadElement titles
+# Follow-up rules are described at the top of library\recommendations.txt, sources in library\guides.txt are  key|label|link
 # One template per line:  id|MODALITY|English name|French name|need|hint|#Heading: items#Heading: items|scale wording|sources
 param([switch]$RefreshNames)
 $ErrorActionPreference = 'Stop'
