@@ -12,7 +12,7 @@
 <ul id="fails"></ul>
 <iframe id="page" title="Page under test"></iframe>
 <script>
-const frame = document.getElementById("page"), fails = []; let total = 0;
+const fails = []; let frame = document.getElementById("page"), total = 0;
 const check = (name, ok, detail) => { total++; if (!ok) fails.push(name + (detail ? ": " + detail : "")); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(test, name) { for (let i = 0; i < 100; i++) { if (test()) return true; await wait(50); } check(name, false, "timed out"); return false; }
@@ -41,6 +41,8 @@ async function open(script, extra) {
   };
   window.stubClaude = script ? { use: (name) => x.hang ? new Promise(() => {}) : Promise.resolve(name === "sample" ? sample : name === "dictation" ? x.dictation || null : null) } : undefined;
   if (x.saved) window.stubClaude.hot = { data: x.saved };
+  // A fresh frame each time. Timers left by the previous page would otherwise act on this one.
+  const fresh = frame.cloneNode(); frame.replaceWith(fresh); frame = fresh;
   const d = frame.contentDocument; d.open();
   d.write(html.replace("<head>", "<head><base href=\"" + new URL("../", location.href) + "\"><script>Object.defineProperty(window, 'localStorage', { value: parent.testStorage }); window.claude = parent.stubClaude<\/script>"));
   d.close();
