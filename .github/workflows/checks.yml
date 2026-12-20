@@ -12,6 +12,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node test/run.js
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open the page tests in Chrome
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 &
+          timeout 120 google-chrome --headless=new --no-sandbox --disable-gpu --window-size=1280,900 --virtual-time-budget=90000 --dump-dom http://127.0.0.1:8765/test/page.html > page.txt
+          sed -n '/<h1/,/<\/ul>/p' page.txt
+          grep -q '<title>PASS</title>' page.txt
   data-is-current:
     runs-on: windows-latest
     timeout-minutes: 10

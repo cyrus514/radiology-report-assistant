@@ -94,6 +94,7 @@ button.ghost:hover { color: var(--ink); border-color: var(--line); }
 .head-left { display: flex; align-items: center; gap: 10px; }
 .basis { margin: 14px 16px 0; font-size: 0.85rem; color: var(--muted); }
 .basis b { color: var(--ink); font-weight: 600; }
+.stale { margin: 14px 16px 0; padding: 10px 12px; border-radius: 8px; font-size: 0.88rem; font-weight: 500; background: var(--flag-bg); border: 1px solid var(--flag-line); color: var(--ink); }
 .flags, .questions { margin: 14px 16px 0; padding: 10px 12px; border-radius: 8px; color: var(--ink); font-size: 0.88rem; }
 .flags { background: var(--flag-bg); border: 1px solid var(--flag-line); }
 .flags strong { display: block; font-family: var(--f-label); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--flag); margin-bottom: 4px; }
@@ -205,6 +206,7 @@ footer ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px;
         <div class="head-left"><h2 id="out-h">Report</h2><span class="chip" id="chip" hidden></span></div>
         <button type="button" id="copy">Copy report</button>
       </div>
+      <p class="stale" id="stale" role="status" hidden></p>
       <p class="basis" id="basic-note" hidden></p>
       <div id="basis"></div>
       <div class="flags" id="flags" hidden><strong>Check before signing</strong><ul id="flag-list"></ul></div>
@@ -244,6 +246,7 @@ footer ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px;
     <p>Templates set the order and headings. They don't replace your judgment or your department's own standards, and every report needs your review before you sign it.</p>
   </footer>
 </div>
+<script src="text.js"></script>
 <script src="matcher.js"></script>
 <script src="report.js"></script>
 <script src="app.js"></script>

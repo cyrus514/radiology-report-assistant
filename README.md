@@ -16,6 +16,7 @@ It runs as a Claude artifact: the page asks Claude, on the reader's own account,
 | File | What it is |
 | --- | --- |
 | `index.html`, `app.js` | the page |
+| `text.js` | cleaning text and reading numbers, shared by the files below |
 | `matcher.js`, `report.js` | matching, the request to Claude, reading and checking the answer |
 | `library/` | the templates, dictionary and sources, as text files to edit |
 | `data/` | built from `library/` by `build.ps1`; don't edit by hand |
