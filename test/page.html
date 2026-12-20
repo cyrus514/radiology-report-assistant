@@ -23,7 +23,10 @@ const BLEND = REPORT.replace("mr-knee", "mr-knee, mr-ankle").replace("FIT match"
 /* script(prompt, opts, callNumber) returns the whole answer or throws {code} */
 async function open(script, extra) {
   const x = extra || {};
-  if (x.draft) localStorage.setItem("rrw-draft-v1", JSON.stringify(x.draft)); else localStorage.removeItem("rrw-draft-v1");
+  // Keep page tests out of the live draft, even when a check fails.
+  const store = new Map();
+  window.testStorage = { getItem: (key) => store.get(key) || null, setItem: (key, value) => store.set(key, value) };
+  if (x.draft) testStorage.setItem("rrw-draft-v1", JSON.stringify(x.draft));
   const html = await (await fetch("../index.html")).text();
   const calls = [];
   const sample = async (prompt, opts) => {
@@ -38,7 +41,7 @@ async function open(script, extra) {
   };
   window.stubClaude = script ? { use: (name) => x.hang ? new Promise(() => {}) : Promise.resolve(name === "sample" ? sample : name === "dictation" ? x.dictation || null : null) } : undefined;
   const d = frame.contentDocument; d.open();
-  d.write(html.replace("<head>", "<head><base href=\"" + new URL("../", location.href) + "\"><script>window.claude = parent.stubClaude<\/script>"));
+  d.write(html.replace("<head>", "<head><base href=\"" + new URL("../", location.href) + "\"><script>Object.defineProperty(window, 'localStorage', { value: parent.testStorage }); window.claude = parent.stubClaude<\/script>"));
   d.close();
   const $ = (id) => frame.contentDocument.getElementById(id);
   await until(() => $("lib-intro") && /adapted from RSNA/.test($("lib-intro").textContent), "library loads");
@@ -94,7 +97,7 @@ async function open(script, extra) {
   check("waits for the last words", p.calls[0] && p.calls[0].prompt.includes("tear of 9 mm"));
   check("a fresh report is not marked as old", p.$("stale").hidden && p.$("copy").textContent === "Copy report");
   p.type("IRM du genou droit. Autre patient.");
-  check("marks a report as old when the text changes", !p.$("stale").hidden && p.$("copy").textContent === "Copy old report");
+  check("marks a report as old when the text changes", !p.$("stale").hidden && p.$("copy").disabled);
   p.$("mic").click(); p.$("clear").click(); await wait(300);
   check("the last words do not land in the next dictation", p.$("findings").value === "");
 
@@ -148,6 +151,125 @@ async function open(script, extra) {
     check("warns when the chosen template does not fit", p.$("closest").textContent.startsWith("You picked"));
     p.$("closest").querySelector("button").click(); check("the choice can be undone", !p.$("template").value && p.$("closest").textContent.startsWith("Closest"));
   }
+  p = await open(async () => REPORT);
+  const example = p.$("findings").value;
+  p.type("CT chest. Different case.");
+  check("edited example cannot be copied", p.$("copy").disabled && !p.$("stale").hidden);
+  p = await open(async () => REPORT, { draft: { findings: example, exam: "CT", indication: "saved indication", language: "fr" } });
+  check("editing other fields on the example survives reload", p.$("indication").value === "saved indication" && p.$("language").value === "fr");
+  p.type("MRI knee. Tear.");
+  frame.contentWindow.dispatchEvent(new frame.contentWindow.Event("pagehide"));
+  check("last keystrokes survive an immediate reload", JSON.parse(testStorage.getItem("rrw-draft-v1")).findings === "MRI knee. Tear.");
+
+  p = await open(async () => REPORT);
+  p.type("MRI left knee. Tear of 9 mm."); p.$("go").click();
+  await until(() => p.calls.length === 1, "starts a request");
+  p.type("CT chest. Lungs clear."); await wait(220);
+  check("a reply to superseded input cannot become current", p.$("copy").disabled && !/Medial meniscus/.test(p.$("report").textContent));
+
+  p = await open(async () => "@@QUESTIONS\n- Which side?\n@@END");
+  p.type("MRI knee."); p.$("go").click();
+  await until(() => !p.$("questions").hidden, "questions for the old input");
+  p.type("MRI wrist."); p.$("answer").click(); await wait(180);
+  check("stale answers cannot be applied to another exam", p.calls.length === 1 && p.$("answer").disabled);
+
+  for (const s of ["MRI knee.", "xyz abc"]) {
+    p = await open(async () => new Promise(() => {}));
+    p.type(s); p.$("go").click(); await until(() => p.calls.length === 1, "reaches sampling");
+    p.$("stop").click(); await wait(60);
+    check("Stop works even when sampling ignores abort for " + s, !p.$("go").disabled && p.$("stop").hidden && p.$("status").textContent === "Stopped.");
+  }
+
+  p = await open(async () => REPORT);
+  p.type("MRI left knee. 9 mm tear."); p.$("go").click();
+  await until(() => p.$("chip").textContent === "From your dictation", "finished report before edits");
+  p.$("normals").checked = true; p.$("normals").dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true }));
+  check("report choices also affect freshness", p.$("copy").disabled && !p.$("stale").hidden);
+  p.type("MRI elbow.");
+  check("old report is blocked at copy", p.$("copy").disabled);
+
+  p = await open(async () => REPORT + "\n@@REPORT\n@@TITLE Second exam\n@@FINDINGS\nLiver: Cyst.");
+  p.type("MRI knee and CT abdomen."); p.$("go").click();
+  await until(() => !p.$("go").disabled, "received a cut-off report");
+  check("a cut-off second report cannot be copied", p.$("copy").disabled && /cut off/.test(p.$("flag-list").textContent));
+
+  let finalText, stops = 0;
+  const slow = { onPartial() {}, onFinal(f) { finalText = f; }, onState(f) { slow.state = f; },
+    start: async () => slow.state({ state: "listening" }),
+    stop: async () => { stops++; slow.state({ state: "finishing" }); await wait(90); finalText({ text: "tear." }); slow.state({ state: "idle" }); } };
+  p = await open(async () => REPORT, { dictation: slow });
+  p.type("MRI knee."); p.$("findings").focus(); p.$("mic").click(); p.$("mic").click(); p.$("impression").focus(); p.$("go").click();
+  await until(() => !p.$("go").disabled, "finished writing after manual mic stop");
+  check("mic final stays in its original field, separated, only once", p.$("findings").value === "MRI knee. tear." && p.$("impression").value === "" && stops === 1);
+  p.$("clear").click(); await wait(30); finalText({ text: "old words" });
+  check("a late final cannot repopulate a cleared form", !p.$("findings").value && !p.$("impression").value);
+
+  const quickStop = Object.assign({}, slow, {
+    start: async () => slow.state({ state: "listening" }),
+    stop: async () => {
+      slow.state({ state: "finishing" });
+      setTimeout(() => { finalText({ text: "late final" }); slow.state({ state: "idle" }); }, 80);
+    }
+  });
+  p = await open(async () => REPORT, { dictation: quickStop });
+  p.type("MRI knee."); p.$("mic").click(); p.$("go").click();
+  await until(() => p.calls.length, "write after asynchronous microphone stop");
+  check("a resolved stop is not a final transcript", p.calls[0].prompt.includes("late final"));
+
+  p = await open(async () => REPORT);
+  p.type("MRI knee."); p.$("go").click();
+  await until(() => p.$("chip").textContent === "From your dictation", "completed before clipboard change");
+  let rejectCopy;
+  Object.defineProperty(frame.contentWindow.navigator, "clipboard", { configurable: true, value: { writeText: () => new Promise((_, reject) => { rejectCopy = reject; }) } });
+  p.$("copy").click(); p.type("X-ray ankle."); rejectCopy(); await wait(40);
+  check("late clipboard failure never selects another case", p.$("copy").disabled && !/Ctrl/.test(p.$("copy").textContent));
+
+  p = await open(null);
+  p.type("-2.6 lumbar T-score\n-12 HU\n2 L fluid\nNM scan\nCalcified LAD plaque"); p.$("go").click();
+  await until(() => p.$("chip").textContent === "Basic format", "basic measurements");
+  const basic = p.$("report").textContent;
+  check("basic format preserves negative numbers", basic.includes("-2.6") && basic.includes("-12 HU"), basic);
+  check("basic format preserves ambiguous abbreviations", basic.includes("2 L fluid") && basic.includes("NM scan") && basic.includes("LAD plaque"), basic);
+  p = await open(async () => REPORT);
+  check("page tests do not edit the production draft", frame.contentWindow.localStorage !== localStorage);
+  p.type("MRI knee. Tear."); p.$("go").click();
+  await until(() => !p.$("go").disabled, "write before hanging clipboard");
+  let writes = 0;
+  Object.defineProperty(frame.contentWindow.navigator, "clipboard", { configurable: true, value: { writeText: async () => { if (++writes === 1) await new Promise(() => {}); } } });
+  p.$("copy").click();
+  p.type("MRI knee. Other case."); p.$("go").click();
+  await until(() => !p.$("go").disabled, "write while former copy hangs");
+  p.$("copy").click();
+  check("a stalled clipboard cannot permanently lock another report", writes === 2);
+
+  p = await open(async (prompt, opts, n) => n === 1 ? "@@QUESTIONS\n- Which side?\n@@END" : REPORT);
+  p.type("MRI knee."); p.$("go").click();
+  await until(() => !p.$("questions").hidden, "ask before retry after error");
+  p.$("q0").value = "Left"; p.$("q0").dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true }));
+  p.$("answer").click();
+  await until(() => !p.$("go").disabled, "wait for answered report");
+  check("answer affects report", p.calls[1].prompt.includes("A: Left"));
+
+  const badStop = { onPartial() {}, onFinal() {}, onState(f) { badStop.state = f; },
+    start: async () => badStop.state({ state: "listening" }), stop: async () => { throw new Error("failed stop"); } };
+  p = await open(async () => REPORT, { dictation: badStop });
+  p.type("MRI knee."); p.$("mic").click(); p.$("go").click(); await wait(60);
+  check("failed microphone stop does not send a partial report", !p.calls.length && !p.$("go").disabled && /last words/.test(p.$("status").textContent));
+  p.$("clear").click(); await wait(60); p.type("CT chest."); p.$("go").click();
+  await wait(250);
+  check("a failed microphone can be cleared without locking writing", !!p.calls.length);
+  await until(() => !p.$("go").disabled, "write after failed microphone");
+  p = await open(async () => REPORT.replace("@@CHECK\n@@END", "@@CHECK\n@@END\n@@REPORT\n@@LANG fr"));
+  p.type("MRI knee and CT chest."); p.$("go").click();
+  await until(() => !p.$("go").disabled, "second report cut off before its title");
+  check("an empty trailing report is still incomplete", p.$("copy").disabled && /cut off/.test(p.$("flag-list").textContent));
+  p = await open(null);
+  p.type("MR lumbar spine.\nT score -2.5.\n- 3.4 HU\n-3 HU"); p.$("go").click();
+  await until(() => p.$("chip").textContent === "Basic format", "negative basic values");
+  check("basic does not drop the minus sign in -3 HU", p.$("report").textContent.includes("-3 HU"));
+  p = await open(async () => REPORT, { dictation: slow });
+  p.type("MRI knee."); p.$("mic").click(); p.$("clear").click(); p.type("CT new dictation."); await wait(180);
+  check("typing during a pending Clear is kept", p.$("findings").value === "CT new dictation.");
   frame.contentWindow.document.documentElement.scrollTop = 0;
   check("no sideways scrolling", frame.contentDocument.documentElement.scrollWidth <= frame.contentDocument.documentElement.clientWidth);
 })().catch((e) => check("ran to the end", false, e.message || JSON.stringify(e))).then(() => {
