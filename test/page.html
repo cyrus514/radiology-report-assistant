@@ -21,8 +21,9 @@ const REPORT = "@@REPORT\n@@USES mr-knee\n@@FIT match\n@@WHY Routine knee MRI\n@
 const BLEND = REPORT.replace("mr-knee", "mr-knee, mr-ankle").replace("FIT match", "FIT blend");
 
 /* script(prompt, opts, callNumber) returns the whole answer or throws {code} */
-async function open(script) {
-  localStorage.removeItem("rrw-draft-v1");
+async function open(script, extra) {
+  const x = extra || {};
+  if (x.draft) localStorage.setItem("rrw-draft-v1", JSON.stringify(x.draft)); else localStorage.removeItem("rrw-draft-v1");
   const html = await (await fetch("../index.html")).text();
   const calls = [];
   const sample = async (prompt, opts) => {
@@ -35,7 +36,7 @@ async function open(script) {
     }
     return { text, truncated: false };
   };
-  window.stubClaude = script ? { use: async (name) => (name === "sample" ? sample : null) } : undefined;
+  window.stubClaude = script ? { use: (name) => x.hang ? new Promise(() => {}) : Promise.resolve(name === "sample" ? sample : name === "dictation" ? x.dictation || null : null) } : undefined;
   const d = frame.contentDocument; d.open();
   d.write(html.replace("<head>", "<head><base href=\"" + new URL("../", location.href) + "\"><script>window.claude = parent.stubClaude<\/script>"));
   d.close();
@@ -84,6 +85,43 @@ async function open(script) {
   p.$("go").click(); await wait(20); p.$("stop").click();
   await until(() => p.$("status").textContent === "Stopped.", "can be stopped");
 
+  let heard;
+  const mic = { onPartial() {}, onFinal(f) { heard = f; }, onState(f) { mic.state = f; }, start: async () => mic.state({ state: "listening" }),
+    stop: async () => { mic.state({ state: "finishing" }); await wait(120); heard({ text: " Conclusion, tear of 9 mm." }); mic.state({ state: "idle", reason: "stopped" }); } };
+  p = await open(async () => REPORT, { dictation: mic });
+  p.type("IRM du genou gauche."); await until(() => !p.$("mic").hidden, "offers the microphone"); p.$("mic").click(); p.$("go").click();
+  await until(() => p.$("chip").textContent === "From your dictation", "writes while the microphone is on");
+  check("waits for the last words", p.calls[0] && p.calls[0].prompt.includes("tear of 9 mm"));
+  check("a fresh report is not marked as old", p.$("stale").hidden && p.$("copy").textContent === "Copy report");
+  p.type("IRM du genou droit. Autre patient.");
+  check("marks a report as old when the text changes", !p.$("stale").hidden && p.$("copy").textContent === "Copy old report");
+  p.$("mic").click(); p.$("clear").click(); await wait(300);
+  check("the last words do not land in the next dictation", p.$("findings").value === "");
+
+  p = await open(async (prompt, o, n) => { if (n === 2) throw { code: "upstream_error" }; return REPORT; });
+  p.type("IRM du genou gauche, 9 mm."); p.$("go").click();
+  await until(() => p.$("chip").textContent === "From your dictation", "writes the first patient");
+  p.type("IRM du genou droit."); p.$("go").click();
+  await until(() => /connection dropped/.test(p.$("status").textContent), "fails on the second");
+  check("the earlier report is marked as old after an error", !p.$("stale").hidden);
+
+  p = await open(async () => REPORT.replace("@@END", "@@QUESTIONS\n- Which side?\n@@END"));
+  p.type("IRM du genou gauche, 9 mm."); p.$("go").click();
+  await until(() => p.$("chip").textContent === "From your dictation", "writes with a question");
+  check("shows a question that came with the report", /Which side\?/.test(p.$("flag-list").textContent));
+
+  p = await open(async () => REPORT.replace("\n@@CHECK\n@@END", ""));
+  p.type("IRM du genou gauche, 9 mm."); p.$("go").click();
+  await until(() => p.$("chip").textContent === "From your dictation", "writes without an end tag");
+  check("a complete report is not called cut off", p.$("flags").hidden, p.$("flag-list").textContent);
+
+  p = await open(async () => REPORT, { draft: { exam: "CT chest", indication: "cough", findings: "", language: "fr", style: "concise" } });
+  check("a reload keeps the other fields and choices", p.$("exam").value === "CT chest" && p.$("language").value === "fr" && p.$("style").value === "concise" && p.$("findings").value === "");
+
+  p = await open(async () => REPORT, { hang: true });
+  p.type("IRM du genou gauche."); p.$("go").click(); await wait(30); p.$("stop").click();
+  await until(() => p.$("status").textContent === "Stopped." && !p.$("go").disabled, "can be stopped while Claude is not ready yet");
+
   p = await open(async () => "Sorry, here is your report");
   p.type("IRM du genou gauche normale."); p.$("go").click();
   await until(() => /wrong shape/.test(p.$("status").textContent), "refuses an answer in the wrong shape");
@@ -100,7 +138,7 @@ async function open(script) {
   p = await open(null);
   p.type("CT chest. small R eff"); p.$("go").click();
   await until(() => p.$("chip").textContent === "Basic format", "falls back without Claude");
-  check("basic format keeps the words", p.$("report").textContent.includes("effusion"));
+  check("basic format spells out abbreviations", p.$("report").textContent.includes("CT chest. small right effusion."), p.$("report").textContent);
   p.$("lib-q").value = "genou"; p.$("lib-q").dispatchEvent(new frame.contentWindow.Event("input"));
   check("library search works in French", /MRI knee/.test(p.$("lib-list").textContent) && !/MRI brain/.test(p.$("lib-list").textContent));
   p.$("lib-list").querySelector("summary").click(); await wait(50);

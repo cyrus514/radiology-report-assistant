@@ -2,6 +2,8 @@
 (function (root) {
   "use strict";
 
+  const { fold, quantities } = root.RRWText || (typeof require !== "undefined" && (require("./text.js"), root.RRWText));
+
   const STYLE = {
     concise: "Concise: short standard fragments where radiologists normally use them, full sentences only for positive findings.",
     standard: "Standard: the usual mix of short normal statements and full sentences for positive findings.",
@@ -71,6 +73,7 @@
       "@@END",
       "or, for each report:",
       "@@REPORT",
+      "@@LANG en or fr, the language this report is written in",
       "@@USES template ids really used, separated by commas, or none",
       "@@FIT match or blend",
       "@@WHY one short sentence in English: why this template fits, or which parts came from which templates",
@@ -110,7 +113,7 @@
 
   const clean = (s) => s.replace(/\*\*/g, "").trim();
   const item = (s) => clean(s).replace(/^([-*•]|\d+[.)])\s+/, "");
-  const emptyReport = () => ({ title: "", indication: "", comparison: "", technique: "", findings: [], impression: [], check: [], uses: [], fit: "", why: "" });
+  const emptyReport = () => ({ lang: "", title: "", indication: "", comparison: "", technique: "", findings: [], impression: [], check: [], uses: [], fit: "", why: "" });
 
   /* Safe to call on a partial answer. */
   function parse(text) {
@@ -121,23 +124,25 @@
       if (!cur) return;
       const v = clean(line);
       if (!v) return;
-      if (tag === "USES") { if (!/^none$/i.test(v)) cur.uses.push(...v.split(/[,\s]+/).filter(Boolean)); }
+      if (tag === "USES") cur.uses.push(...v.split(/[,\s]+/).map((id) => id.replace(/\.$/, "")).filter((id) => id && !/^(none|aucun)$/i.test(id)));
+      else if (tag === "LANG") cur.lang = /^fr/i.test(v) ? "fr" : /^(en|an)/i.test(v) ? "en" : "";
       else if (tag === "FIT") cur.fit = /blend/i.test(v) ? "blend" : "match";
       else if (tag === "FINDINGS") {
-        const m = /^([^:.]{1,70}):\s*(.*)$/.exec(item(line));
-        if (m && /^\D/.test(m[1])) cur.findings.push({ heading: m[1].trim(), text: m[2].trim() });
+        // A colon between two digits is a time or a ratio ("at 10:00"), not the end of a heading.
+        const m = /^((?:[^:.]|(?<=\d)[:.](?=\d)){1,70}?)(?<!\d(?=:\d)):\s*(.*)$/.exec(item(line));
+        if (m && /[a-z]/i.test(fold(m[1]))) cur.findings.push({ heading: m[1].trim(), text: m[2].trim() });
         else if (cur.findings.length) { const last = cur.findings[cur.findings.length - 1]; last.text = (last.text + " " + v).trim(); }
         else cur.findings.push({ heading: "", text: v });
       }
       else if (tag === "IMPRESSION") cur.impression.push(item(line));
-      else if (tag === "CHECK") { const c = item(line); if (c && !/^(none|aucun|nothing|empty)\.?$/i.test(c)) cur.check.push(c); }
+      else if (tag === "CHECK") { const c = item(line); if (!/^([-–—.]*|none|aucune?|nothing|rien|empty|n\/a)\.?$/i.test(c)) cur.check.push(c); }
       else { const k = tag.toLowerCase(); if (typeof cur[k] === "string") cur[k] = (cur[k] + " " + v).trim(); }
     };
     String(text || "").split(/\r?\n/).forEach((raw) => {
       const line = raw.replace(/\*\*|`/g, "");
-      const m = /^\s*@@\s*([A-Z]+)\s*:?\s*(.*)$/.exec(line);
-      if (!m) { if (!/^\s*@@?[A-Z]*\s*$/.test(line) || !line.trim()) add(line); return; }
-      tag = m[1];
+      const m = /^\s*@@\s*([A-Z]+)\s*:?\s*(.*)$/i.exec(line);
+      if (!m) { if (!/^\s*@@?[A-Z]*\s*$/i.test(line) || !line.trim()) add(line); return; }
+      tag = m[1].toUpperCase();
       if (tag === "REPORT") { cur = emptyReport(); out.reports.push(cur); }
       else if (tag === "END") { out.done = true; tag = ""; }
       if (m[2] && tag) add(m[2]);
@@ -148,27 +153,21 @@
   }
 
   /* ---------- safety check: numbers and sides that were never dictated ---------- */
-  const WORDS = { un: 1, une: 1, one: 1, deux: 2, two: 2, trois: 3, three: 3, quatre: 4, four: 4, cinq: 5, five: 5, six: 6, sept: 7, seven: 7, huit: 8, eight: 8, neuf: 9, nine: 9, dix: 10, ten: 10, onze: 11, eleven: 11, douze: 12, twelve: 12, quinze: 15, fifteen: 15, vingt: 20, twenty: 20, trente: 30, thirty: 30, first: 1, premier: 1, premiere: 1, second: 2, deuxieme: 2, third: 3, troisieme: 3, fourth: 4, quatrieme: 4, fifth: 5, cinquieme: 5 };
-  const plain = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const numbers = (s) => (s.match(/\d+(?:[.,]\d+)?/g) || []).map((n) => parseFloat(n.replace(",", ".")));
-
   function audit(report, dictated) {
-    const src = plain(dictated), flags = [];
-    const known = new Set(numbers(src));
-    src.split(/[^a-z]+/).forEach((w) => { if (WORDS[w]) known.add(WORDS[w]); });
+    const flags = [], said = quantities(dictated, true);
     const body = [report.title, report.indication, report.comparison, report.technique].concat(report.findings.map((f) => f.heading + " " + f.text), report.impression).join(" \n ");
-    /* 18 mm may be written 1.8 cm, but 1.8 mm or 180 mm is a mistake. In "2 x 3 cm" the unit belongs to both numbers. */
-    const measures = (s) => [...s.matchAll(/(\d+(?:[.,]\d+)?)(?=(?:\s*(?:x|by|par|sur)\s*\d+(?:[.,]\d+)?)*\s*-?(cm|mm|centim|millim)?)/g)].map((m) => [parseFloat(m[1].replace(",", ".")), m[2] ? m[2][0] : ""]);
-    const inMm = ([n, unit]) => Math.round(n * (unit === "c" ? 10 : 1) * 100) / 100;
-    const sizes = new Set(measures(src).filter((x) => x[1]).map(inMm));
-    const ok = (x) => known.has(x[0]) || (x[1] && sizes.has(inMm(x))) || (x[0] >= 2000 && known.has(x[0] - 2000));
-    const odd = [...new Set(measures(plain(body)).filter((x) => !ok(x)).map((x) => x[0]))];
+    // A size has to match as a size: 18 mm may be written 1.8 cm, but not 1.8 mm or 18 cm.
+    const known = new Set(said.map((q) => q.n)), sizes = new Set(said.filter((q) => q.mm !== null).map((q) => q.mm));
+    const ok = (q) => (q.mm !== null ? sizes.has(q.mm) : known.has(q.n) || (q.n >= 2000 && known.has(q.n - 2000)));
+    const odd = [...new Set(quantities(body).filter((q) => !ok(q)).map((q) => q.as))];
     if (odd.length) flags.push((odd.length > 1 ? "Numbers " : "Number ") + odd.join(", ") + (odd.length > 1 ? " are" : " is") + " not in your dictation as written.");
-    const b = plain(body), both = /\b(bilat\w*|both|deux cotes)\b/.test(src);
-    /* Only a capital L or R standing alone is a side: the one in "l'épaule" is not. */
-    const lone = (c) => new RegExp("(^|\\s)" + c + "(?=[\\s.,;]|$)").test(dictated);
-    if (!both && /\b(left|gauche)\b/.test(b) && !/\b(left|gauches?|lt)\b/.test(src) && !lone("L")) flags.push("The report says left, but your dictation doesn't.");
-    if (!both && /\b(right|droite?s?)\b/.test(b) && !/\b(right|droite?s?|rt)\b/.test(src) && !lone("R")) flags.push("The report says right, but your dictation doesn't.");
+
+    // Only a capital L or R standing alone is a side: the one in "l'épaule" is not.
+    const src = fold(dictated), b = fold(body), lone = (c) => new RegExp("(^|\\s)" + c + "(?=[\\s.,;]|$)").test(dictated);
+    const left = /\b(left|gauches?|lt)\b/.test(src) || lone("L"), right = /\b(right|droite?s?|rt)\b/.test(src) || lone("R");
+    const both = !left && !right && /\b(bilat\w*|both|(les|des) deux|deux cotes)\b/.test(src);
+    if (!left && !both && /\b(left|gauches?)\b/.test(b)) flags.push("The report says left, but your dictation doesn't.");
+    if (!right && !both && /\b(right|droite?s?)\b/.test(b)) flags.push("The report says right, but your dictation doesn't.");
     if (/\[[^\]]*\]|_{3,}/.test(body)) flags.push("The report still has a blank or bracket to fill in.");
     return flags;
   }
@@ -183,14 +182,14 @@
     const breast = language === "fr" && report && report.uses.some((id) => /^mg-|-breast/.test(id));
     return breast ? Object.assign({}, L, { impression: "OPINION" }) : L;
   }
-  /* The dictation itself can ask for another language, so look at what was actually written. */
+  /* The dictation itself can ask for another language, so Claude says which one it used. Without that, guess from the words. */
   function languageOf(report, fallback) {
-    const t = " " + report.findings.map((f) => f.text).join(" ").toLowerCase() + " ";
-    const fr = (t.match(/ (le|la|les|des|du|une|est|sans|avec|aucune?|et) /g) || []).length;
+    if (report.lang) return report.lang;
+    const t = " " + [report.title].concat(report.findings.map((f) => f.heading + " " + f.text), report.impression).join(" ").toLowerCase().replace(/[^\p{L}]+/gu, "  ") + " ";
+    const fr = (t.match(/ (le|la|les|des|du|de|une|est|sans|avec|aucune?|et) |[éèêàç]/g) || []).length;
     const en = (t.match(/ (the|is|are|of|with|no|and|there|without) /g) || []).length;
     return fr === en ? fallback : fr > en ? "fr" : "en";
   }
-
   function toPlain(reports, language) {
     return reports.map((r) => {
       const lang = languageOf(r, language), L = labels(lang, r), c = lang === "fr" ? " :" : ":";
