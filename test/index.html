@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tests running</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; } li { margin: 4px 0; }</style>
+</head>
+<body>
+<h1 id="sum">Running…</h1>
+<ul id="fails"></ul>
+<script src="../matcher.js"></script>
+<script src="../report.js"></script>
+<script src="tests.js"></script>
+<script>
+Promise.all(["../data/templates.json", "../data/concepts.json", "../data/sources.json", "cases.json"].map((u) => fetch(u).then((r) => r.json()))).then(([templates, concepts, sources, cases]) => {
+  const { total, fails } = runTests({ templates, concepts, sources, cases, M: RRWMatcher, R: RRWReport });
+  document.title = fails.length ? "FAIL" : "PASS";
+  document.getElementById("sum").textContent = (total - fails.length) + " of " + total + " checks passed";
+  fails.forEach((f) => { const li = document.createElement("li"); li.textContent = f; document.getElementById("fails").append(li); });
+}).catch((e) => { document.title = "FAIL"; document.getElementById("sum").textContent = "Could not run: " + e.message; });
+</script>
+</body>
+</html>

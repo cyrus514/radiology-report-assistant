@@ -1,0 +1,25 @@
+name: checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node test/run.js
+  data-is-current:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rebuild data and compare
+        shell: powershell
+        run: |
+          .\build.ps1
+          git diff --exit-code --stat -- data
+          if ($LASTEXITCODE) { throw 'data/ is out of date. Run build.ps1 and commit the result.' }
