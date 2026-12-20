@@ -202,13 +202,13 @@
       const res = await s(R.buildPrompt(n, list, { locked, qa }), { signal: mine.signal, onText: ({ text }) => { latest = text; if (!due) { due = true; requestAnimationFrame(draw); } } });
       const out = R.parse(res.text);
       if (out.reports.length) {
-        const said = [n.exam, n.indication, n.comparison, n.technique, n.findings, n.impression].concat((qa || []).map((q) => q.q + " " + q.a)).join("\n");
+        const said = [n.exam, n.indication, n.comparison, n.technique, n.findings, n.impression].concat((qa || []).map((q) => q.a)).join("\n");
         const flags = []; out.reports.forEach((r) => flags.push(...R.audit(r, said), ...r.check));
         if (res.truncated || !out.done) flags.unshift("The report was cut off before the end. Press Write report again.");
         show({ mode: "claude", reports: out.reports, language: n.language, flags: [...new Set(flags)] });
         setStatus("Done. Read it through before you sign.");
       } else if (out.questions.length) {
-        show({ mode: "questions", language: n.language, questions: out.questions.slice(0, 3).map((q) => ({ q, a: "" })) });
+        show({ mode: "questions", language: n.language, asked: qa || [], questions: out.questions.slice(0, 3).map((q) => ({ q, a: "" })) });
         setStatus("Answer the questions, then finish the report."); $("q0").focus();
       } else throw { code: res.text.trim() ? "bad_shape" : "empty_completion" };
     } catch (err) {
@@ -220,7 +220,7 @@
     }
   }
   $("f").addEventListener("submit", (e) => { e.preventDefault(); write([]); });
-  questionsEl.addEventListener("submit", (e) => { e.preventDefault(); write(view.questions.map((q) => ({ q: q.q, a: q.a || "" }))); });
+  questionsEl.addEventListener("submit", (e) => { e.preventDefault(); write((view.asked || []).concat(view.questions.map((q) => ({ q: q.q, a: q.a || "" })))); });
   F.findings.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); write([]); } });
   $("stop").addEventListener("click", () => { if (ctl) ctl.abort(); });
   $("example").addEventListener("click", () => { if (ctl) return; fillForm(EXAMPLE_INPUT); saveDraft(); show({ mode: "example", reports: [EXAMPLE_REPORT], language: "en" }); setStatus(""); });

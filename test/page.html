@@ -67,6 +67,16 @@ async function open(script) {
   check("says what was blended", p.$("basis").textContent.startsWith("Blended from MRI knee + MRI ankle"));
   check("an answered side is not flagged", !/left/.test(p.$("flag-list").textContent), p.$("flag-list").textContent);
 
+  p = await open(async (prompt, o, n) => (n === 1 ? "@@QUESTIONS\n- Left or right knee?\n@@END" : n === 2 ? "@@QUESTIONS\n- Size?\n@@END" : REPORT.replace("left", "right")));
+  p.type("IRM du genou."); p.$("go").click();
+  await until(() => !p.$("questions").hidden, "asks a first question");
+  p.$("q0").value = "left"; p.$("q0").dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true })); p.$("answer").click();
+  await until(() => /Size/.test(p.$("q-list").textContent) && !p.$("answer").disabled, "asks a second question");
+  p.$("q0").value = "9 mm"; p.$("q0").dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true })); p.$("answer").click();
+  await until(() => p.$("chip").textContent === "From your dictation", "finishes after two rounds");
+  check("keeps the first answer", p.calls[2].prompt.includes("A: left") && p.calls[2].prompt.includes("A: 9 mm"));
+  check("flags a side that contradicts the answer", /says right/.test(p.$("flag-list").textContent));
+
   p = await open(async (prompt, o, n) => { if (n === 1) throw { code: "rate_limited" }; return REPORT; });
   p.type("IRM du genou gauche normale."); p.$("go").click();
   await until(() => /Too many requests/.test(p.$("status").textContent), "explains an error");
