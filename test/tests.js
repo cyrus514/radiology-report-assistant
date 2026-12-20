@@ -89,7 +89,249 @@
     same("reads the language", R.parse("@@REPORT\n@@LANG fr\n@@TITLE x").reports[0].lang, "fr");
     same("a short French report is recognized without it", R.languageOf(rep("Déchirure méniscale interne."), "en"), "fr");
     same("joined letters are split", T.fold("Œsophage fœtal"), "oesophage foetal");
+    /* Ordinary dictations with a correct report: a warning here would teach people to ignore warnings. */
+    [["Gonarthrose Kellgren 3 du genou droit", "Right knee osteoarthritis, Kellgren-Lawrence grade 3"], ["Grade 3 de Kellgren", "Kellgren-Lawrence 3"], ["Infiltration graisseuse Goutallier 2", "Goutallier grade 2 fatty infiltration"], ["Schatzker II", "Schatzker type 2 fracture"],
+      ["Un nodule de 4 mm. Un deuxième nodule de 6 mm.", "One nodule measures 4 mm. A second nodule measures 6 mm."], ["Un des nodules mesure 1 cm", "One of the nodules measures 10 mm"], ["Fracture du 5e métatarsien", "Fracture of the fifth metatarsal"], ["Fracture of the 5th metatarsal", "Fracture du 5e métatarsien"],
+      ["Segment VII, lésion de 2,3 cm LI-RADS 5", "2.3 cm lesion in segment 7, LI-RADS category 5 (LR-5)"], ["Prostate 45 cc, PSA 6.2", "Prostate volume 45 mL. PSA 6.2 ng/mL"], ["Listhésis grade 1 de L4 sur L5 de 5 mm", "Grade I anterolisthesis of L4 on L5 measuring 5 mm"], ["Comparé à mars 2025", "Comparison: CT of March 2025"],
+      ["Sténose de 50 à 69 pour cent de la carotide droite", "50-69% stenosis of the right carotid artery"], ["BI-RADS 4B sein droit à 10 heures, 3 cm du mamelon, 12 mm", "Right breast, 10 o'clock, 3 cm from the nipple: 12 mm mass. BI-RADS 4B."], ["Suivi dans six mois, patient de 62 ans", "62-year-old patient. Follow-up in 6 months."],
+      ["Nodule LSD 8 mm", "Right upper lobe nodule, 8 mm"], ["Nodule LIG 8 mm", "Left lower lobe nodule, 8 mm"], ["Rétraction de 2 cm, Patte 2", "Retracted 2 cm, Patte stage 2"], ["Scoliose de 15 degrés, Risser 4", "15-degree scoliosis, Risser stage 4"], ["VEMS 2,1 L", "FEV1 2.1 L"]]
+      .forEach(([said, written]) => same("no false warning: " + said, R.audit(rep(written), said), []));
+    [["Grade 2", "Grade 3"], ["Kellgren 2", "Kellgren-Lawrence grade 3"], ["BI-RADS 4", "BI-RADS 3"], ["Fracture du 5e métatarsien", "Fracture of the fourth metatarsal"], ["Nodule de 4 mm", "Two nodules of 4 mm"], ["Nodule de 9", "Nodule of 9 mm"], ["PSA 6.2", "PSA 62 ng/mL"]]
+      .forEach(([said, written]) => check("flagged: " + said + " written as " + written, R.audit(rep(written), said).length > 0));
     check("a placeholder is flagged", R.audit(rep("Measures [size]."), "mesure").length === 1);
+
+    /* Compare values in context, in both directions. */
+    [
+      ["-2.6", "2.6"], ["0.5 cm", "5 cm"], ["1.001 mm", "1.002 mm"],
+      ["18 mm", "18"], ["18 mm", "18 mL"], ["3 cm²", "3 cm³"], ["3 mL", "3 mg"],
+      ["10 mg", "10 g"], ["3 cm/s", "3 cm"], ["6 weeks", "6 months"],
+      ["dose 4 mGy", "4 Gy"], ["3 mm", "3%"], ["30 pour cent", "100"],
+      ["L4-L5", "T4-T5"], ["L4-L5", "grade 4"], ["4", "2004"],
+      ["grade 2", "grade III"], ["no nodule", "two nodules"], ["un nodule", "grade 1"],
+      ["nodule 5 mm", "nodule six millimètres"], ["PI-RADS 4", "PI-RADS 4A"],
+      ["12/03/24", "April 12, 2024"], ["5 mm", "0.5 mm"], ["-1.2", "+1.2"]
+    ].forEach(([said, written]) => check("reject " + said + " -> " + written, R.audit(rep(written), said).length > 0));
+    [
+      ["2 × 3 × 4 cm", "20 x 30 x 40 mm"], ["12 mm", "1.2-centimeter"],
+      ["0.5 cm", ".5 cm"], ["3 cm³", "3 cm3"], ["3 cc", "3 mL"], ["6 semaines", "6 weeks"],
+      ["cent quatre-vingt-deux mm", "182 mm"], ["one hundred and twenty mm", "120 mm"],
+      ["one point zero five cm", "10.5 mm"], ["moins deux virgule six", "−2.6"],
+      ["12/03/24", "March 12, 2024"], ["30 pour cent", "30%"], ["2 cm et 3 mm", "20 mm, 3 mm"],
+      ["2 cm", "two centimeters"], ["segment IV", "segment 4"], ["grade II-III", "grade II to III"]
+    ].forEach(([said, written]) => same("accept " + said + " -> " + written, R.audit(rep(written), said), []));
+    [["right", "bilateral"], ["droite", "bilatérale"], ["right", "Lt knee"], ["left", "R knee"],
+      ["genou droit", "genou G"], ["L 4 protrusion", "Left protrusion"], ["2 L fluid", "Left effusion"]]
+      .forEach(([said, written]) => check("reject side " + said + " -> " + written, R.audit(rep(written), said).length > 0));
+    [["RUL nodule", "right upper lobe nodule"], ["genou G", "left knee"], ["épaule D", "right shoulder"],
+      ["both knees, right worse", "Left and right knees"], ["nodules bilatéraux, surtout à droite", "left nodule"],
+      ["IRM de l’épaule", "L’épaule"], ["L4", "L 4"]]
+      .forEach(([said, written]) => same("accept side " + said + " -> " + written, R.audit(rep(written), said), []));
+
+    check("signed T-score after text", R.audit(rep("T-score 2.5"), "T-score -2.5").length > 0);
+    same("an article does not add a number", R.audit(rep("Une masse."), "mass"), []);
+    same("spine shorthand", R.audit(rep("C5-C6"), "C5-6"), []);
+    same("clock position", R.audit(rep("at 10 o'clock"), "à 10 heures"), []);
+    same("second as a duration", R.audit(rep("1 second"), "1 seconde"), []);
+    same("percent range", R.audit(rep("20% to 30%"), "20 à 30 %"), []);
+    same("dimensions in a list", R.audit(rep("4 mm and 6 mm"), "4 et 6 mm"), []);
+    same("grade one in French", R.audit(rep("grade I"), "grade un"), []);
+    same("a translated French measure", R.audit(rep("1 mm"), "un millimètre"), []);
+    check("a zero is not dropped", R.audit(rep("20 mm"), "twenty zero mm").length > 0);
+
+    const read = (s) => R.parse("@@REPORT\n@@TITLE CT\n@@FINDINGS\n" + s + "\n@@END").reports[0];
+    same("decimal starts an impression", read("@@IMPRESSION\n1.8 cm mass.\n2.5 cm cyst.").impression, ["1.8 cm mass.", "2.5 cm cyst."]);
+    same("numeric heading", read("Liver: Normal.\n10:00: Cyst.").findings[1], { heading: "10:00", text: "Cyst." });
+    same("abbreviated heading", read("Bones: Normal.\nArt. sacro-iliaques : Intactes.").findings[1], { heading: "Art. sacro-iliaques", text: "Intactes." });
+    same("long heading", read("Liver: Normal.\nRight kidney, collecting system, upper ureter and adjacent retroperitoneum: Clear.").findings.length, 2);
+    same("empty headings keep their children", read("Right breast:\n10:00: Mass.\nLeft breast:\n10:00: Cyst.").findings,
+      [{ heading: "Right breast", text: "10:00: Mass." }, { heading: "Left breast", text: "10:00: Cyst." }]);
+    same("a bullet is not a negative sign", read("@@IMPRESSION\n-2.6 T-score").impression, ["-2.6 T-score"]);
+    same("nested findings retain heading", read("Liver: Enlarged.\n  Segment IV: Cyst.\nSpleen: Normal.").findings[0].text, "Enlarged. Segment IV: Cyst.");
+    same("an unfamiliar tag does not swallow text", read("Liver: Normal.\n@@OTHER Incidental cyst.\nNo fluid.").findings[1], { heading: "OTHER", text: "Incidental cyst. No fluid." });
+    same("French answer tags", read("@@RÉSULTATS\nFoie : Normal.\n@@CONCLUSION\n- Kyste.").impression, ["Kyste."]);
+    same("a cut-off second report is incomplete", R.parse(answer + "\n@@REPORT\n@@TITLE CT").done, false);
+    same("CR line breaks", R.parse(answer.replace(/\n/g, "\r")).reports.length, 1);
+    same("markdown tags", read("### @@IMPRESSION\n- Clear.").impression, ["Clear."]);
+    same("no report tag, explicit title", R.parse("@@TITLE CT\n@@FINDINGS\nLiver: Normal.\n@@END").reports.length, 1);
+    same("preserve headings with no following content", read("Liver: Normal.\nNo effusion:").findings[1], { heading: "", text: "No effusion:" });
+
+    [["CTPA", "CT"], ["Angioscanner thoracique", "CT"], ["CT KUB", "CT"], ["MR knee", "MR"],
+      ["MRI knee. X-ray recommended.", "MR"], ["Mammographie. Échographie recommandée.", "MG"]]
+      .forEach(([s, mod]) => same("current modality " + s, matcher.match(s).modalities, [mod]));
+
+    /* Check the actual records loaded by the page, including the section an item belongs to. */
+    const byId = Object.fromEntries(templates.map((a) => [a.id, a]));
+    const has = (id, section, pattern) => check(id + " " + section + " includes " + pattern,
+      byId[id].s.some(([h, items]) => h === section && pattern.test(items)));
+    const scale = (id, pattern) => check(id + " scale " + pattern, pattern.test(byId[id].scale));
+    const name = (id, lang, pattern) => check(id + " " + lang + " " + pattern, pattern.test(byId[id][lang]));
+    ["mg-diagnostic", "mg-us-combined", "mg-cesm", "mg-implant"].forEach((id) => scale(id, /A almost entirely fatty.*D extremely dense/));
+    ["mg-screening", "mg-diagnostic", "mg-us-combined", "mg-cesm", "mg-implant", "us-breast", "us-gynecomastia", "mr-breast"]
+      .forEach((id) => scale(id, /0 incomplete.*prior.*4 suspicious.*6 known biopsy-proven/));
+    name("ir-breast-stereo-biopsy", "fr", /tomosynthèse/);
+    name("ir-picc", "fr", /midline|mi-long/i);
+    name("fl-vcug", "fr", /urétro/i);
+    name("fl-arthrogram-injection", "fr", /articulaire/);
+    name("ct-temporal-postop", "fr", /mastoïde.*oreille moyenne/);
+    name("us-dvt-arm", "en", /DVT/);
+    name("us-renal", "en", /kidneys and bladder/);
+    name("ct-stone", "en", /urinary tract/i);
+    name("us-tips", "en", /Doppler/);
+    name("us-tips", "fr", /Doppler du TIPS/);
+    has("ct-ctv-head", "Venous system", /straight/);
+    has("ct-adrenal", "Left adrenal gland", /unenhanced attenuation.*washout/);
+    ["Left circumflex", "Right coronary"].forEach((h) => has("ct-ffr", h, /FFR-CT/));
+    ["ct-cta-neck", "ct-cta-head-neck", "mr-mra-neck"].forEach((id) => scale(id, /near.occlusion.*total occlusion/));
+    scale("ct-stroke", /10 .*MCA/);
+    scale("ct-coronary", /0 no plaque or stenosis.*1 .*plaque.*no stenosis/);
+    scale("ct-tlspine-trauma", /A0 minor.*A1 to A4/);
+    scale("ct-lung-screening", /2 benign .*indolent/);
+    ["ct-liver", "mr-liver", "us-ceus-liver"].forEach((id) => scale(id, /LR-NC.*LR-M probably or definitely malignant/));
+    scale("mr-neck-cancer", /0 incomplete/);
+    scale("mr-knee", /4 .*subchondral bone/);
+    scale("xr-lspine", /I .*through 25%.*II over 25%/);
+    has("mr-cspine", "Facet and uncovertebral joints", /by level/);
+    has("mr-lspine", "T12-L1", /canal/);
+    has("ct-lspine", "T12-L1", /canal/);
+    has("mr-endometriosis", "Posterior compartment", /uterosacral/);
+    has("mr-prostate", "Lesions", /DCE positive or negative/);
+    has("mr-rectal", "Lymph nodes and deposits", /N stage/);
+    has("us-thyroid", "Nodules", /TI-RADS category/);
+    has("us-adnexal", "Lesion", /O-RADS/);
+    has("us-ob-bpp", "Biophysical profile", /nonstress test/);
+    has("us-ob-early", "Gestational sac", /yolk sac/);
+    has("us-penile", "Tunica albuginea", /plaques/);
+    has("us-dvt-arm", "Superficial veins", /basilic and cephalic/);
+    has("us-dvt-arm", "Deep arm veins", /axillary.*brachial/);
+    has("xr-knee", "Joint", /loose bod/);
+    has("xr-shoulder", "Visible chest", /lung.*ribs/);
+    has("ir-spine-injection", "Contrast", /presence or absence of vascular/);
+    has("ir-catheter-removal", "Technique", /integrity/);
+    has("us-prostate-trus", "PSA density", /if dictated/);
+    has("dx-dxa", "Category", /Z-score/);
+    has("nm-heart-viability", "Radiopharmaceutical", /dose/);
+    has("nm-muga", "Right ventricle", /ejection fraction/);
+    has("ir-lung-biopsy", "Target", /side/);
+    has("ct-biopsy", "Target", /side/);
+
+    [
+      ["12 mg", "12 mg/mL"], ["6 mm", "6 mm/h"], ["5 mL/min", "5 mL"],
+      ["grade II", "grade IIIA"], ["Bosniak IIF", "Bosniak III"], ["ACR 4", "ACR III"],
+      ["category 4", "category 4X"], ["5 mm", "5 mm3"], ["5 HU", "5 kPa"],
+      ["T-score -2.4", "T-score 2.4"], ["2.5 cm", "25 cm/s"], ["4 cm²", "4 cm3"],
+      ["Taille 0,125 mg", "125 mg"], ["grade 3", "3 mm"], ["3 mm", "grade 3"],
+      ["Left 4 mm, right 8 mm", "Left 8 mm, right 4 mm"],
+      ["Rein droit 8 cm. Rein gauche 9 cm.", "Left kidney 8 cm. Right kidney 9 cm."],
+      ["Densité mammaire D", "Right breast"], ["L'épaule", "R shoulder"],
+      ["Left knee. Right shoulder.", "Right knee."], ["genou gauche, épaule droite", "Left shoulder"],
+      ["right knee", "Both knees"], ["Tear left knee", "Both knees affected"],
+      ["4 mm", "right upper lobe, 4 mm"], ["Nodule gauche", "RUL nodule"]
+    ].forEach(([said, written]) => check("flag " + said + " -> " + written, R.audit(rep(written), said).length > 0));
+    [
+      ["kyste et masse", "Un kyste et une masse"], ["deux mille vingt-quatre", "2024"],
+      ["dix heures", "10:00"], ["10 o'clock", "10 h"], ["one second", "1 second"],
+      ["BI-RADS quatre A", "BI-RADS 4A"], ["grade IIa", "grade 2A"], ["Bosniak IIF", "Bosniak 2F"],
+      ["0,125 mg", "0.125 mg"], ["2 L", "2000 mL"], ["5 mg", "0.005 g"], ["3 Gy", "3000 mGy"],
+      ["20 cm/s", "0.2 m/s"], ["3 cm²", "300 mm²"], ["3 cm³", "3000 mm³"],
+      ["3 cubic centimeters", "3 mL"], ["-4 to -2 HU", "-4 HU to -2 HU"],
+      ["nodule 5 mm", "5 mm nodule"], ["4, 5 and 6 mm", "4 mm, 5 mm and 6 mm"],
+      ["2 mm à 3 mm", "0.2–0.3 cm"], ["one and a half centimeters", "15 mm"],
+      ["Mesure deux centimètres et demi", "25 mm"], ["nodule 1.1 x 1.8 cm", "11 × 18 mm"],
+      ["Rein droit 8 cm. Rein gauche 9 cm.", "Left kidney 90 mm. Right kidney 80 mm."],
+      ["Épaule gauche. Genou droit.", "Right knee. Left shoulder."],
+      ["both elbows", "Left and right elbows"], ["les deux mains", "left and right hands"],
+      ["Doppler", "Doppler"], ["genou droit", "genou droit et ses deux ménisques"]
+    ].forEach(([said, written]) => same("equivalent " + said + " -> " + written, R.audit(rep(written), said), []));
+
+    same("a level can be followed by a number without a space", read("Bones: Normal.\nL4-L5:3 mm protrusion.").findings[1],
+      { heading: "L4-L5", text: "3 mm protrusion." });
+    same("omit empty heading before unrelated heading", read("Liver:\nKidney: Cyst.").findings.at(-1),
+      { heading: "Kidney", text: "Cyst." });
+    same("several clock sites retain side", read("Left breast:\n1:00: Mass.\n2:00: Cyst.").findings,
+      [{ heading: "Left breast", text: "1:00: Mass. 2:00: Cyst." }]);
+    same("a wrapped impression stays with its item", read("@@IMPRESSION\n- Tear of the\n  left meniscus.\n- Cyst.").impression, ["Tear of the left meniscus.", "Cyst."]);
+    same("a wrapped question keeps its context", R.parse("@@QUESTIONS\n- Is the nodule on the\n  right or left?\n@@END").questions, ["Is the nodule on the right or left?"]);
+    same("a finding sentence with an internal colon is not a new heading", read("Liver: Normal.\nUnchanged. Size: 10 cm.").findings[0].text, "Normal. Unchanged. Size: 10 cm.");
+    same("new report has its own indentation", R.parse(answer + "\n@@REPORT\n@@FINDINGS\n  First line\n  Spleen: Normal.\n@@END").reports[1].findings.length, 2);
+    same("explicit report title on opener", R.parse("@@REPORT CT chest\n@@FINDINGS\nLungs: Clear.\n@@END").reports[0].title, "CT chest");
+    same("a report's metadata without a report opener is retained", R.parse("@@LANG fr\n@@USES us-breast\n@@TITLE Échographie\n@@END").reports[0].uses, ["us-breast"]);
+    same("a colon and digit stay in the heading", read("Mass at 1:30: 12 mm.").findings[0].heading, "Mass at 1:30");
+    same("a second report cannot be hidden by the previous end tag", R.parse(answer + "\n@@REPORT\n@@LANG en").done, false);
+    same("a real template with abbreviated breast name has French opinion", R.labels("fr", Object.assign(rep(""), {uses:["us-gynecomastia"]})).impression, "OPINION");
+    same("French preposition is not a category modifier", R.audit(rep("BI-RADS 4 à gauche."), "Left BI-RADS 4"), []);
+    same("les deux is both", R.audit(rep("Les deux genoux."), "Both knees."), []);
+    same("first dimension one", R.audit(rep("10 × 20 mm"), "un par deux centimètres"), []);
+    same("trailing dimension inherits the leading unit", R.audit(rep("3 × 4 mm"), "3 mm x 4"), []);
+    same("both sides given together", R.audit(rep("Left knee. Right knee."), "Left and right knees."), []);
+    same("L-spine isn't left", R.audit(rep("L-spine."), "Lumbar spine."), []);
+    same("MRI T2 is not two minutes", R.audit(rep("T2 hyperintensity."), "hypersignal T2"), []);
+    check("a different RAD category cannot borrow the clock position", R.audit(rep("BI-RADS 3"), "BI-RADS 4, at 3 o'clock").length > 0);
+    check("grade cannot borrow a count", R.audit(rep("grade 2"), "two nodules grade 3").length > 0);
+    check("grade does not license grade change in another scale", R.audit(rep("BI-RADS 2"), "BI-RADS 3, density type 2").length > 0);
+    check("a new report number after an abbreviated level is caught", R.audit(rep("C4-C5, 6 mm"), "C4-C5, 5 mm").length > 0);
+
+    [
+      ["un virgule zéro un mm", "1.01 mm"], ["deux centimètres par un", "2 x 1 cm"],
+      ["D5-D6 fracture", "T5-T6 fracture"], ["D 5 fracture", "T5 fracture"], ["10:30", "10 h 30"],
+      ["5 mg/ml", "5 mg per mL"], ["18mm", "18‑mm"], ["6 à 7 mm", "6—7 mm"],
+      ["150 bpm", "150 beats per minute"], ["150 battements par minute", "150 bpm"],
+      ["les deux genoux", "2 knees"], ["bilateral knees", "les deux genoux"],
+      ["CT chest. Tube unchanged.", "Tube left in place."],
+      ["2 cm x 3 mm", "20 × 3 mm"], ["1 mm by 0.2 cm", "1 by 2 mm"],
+      ["T score -2,6", "T-score −2.6"], ["deux cent mille", "200000"],
+      ["De 3 à 5 mm", "3 to 5 millimeters"], ["un nodule de 5 mm", "A 5 mm nodule"],
+      ["trois nodules 5, 7, 9 mm", "three nodules 5 mm, 7 mm, 9 mm"],
+      ["2 kystes, 15 et 20 mm", "two cysts 15 mm and 20 mm"]
+    ].forEach(([said, written]) => same("same value " + said + " -> " + written, R.audit(rep(written), said), []));
+    check("a bare 1 cannot replace 1 millimetre", R.audit(rep("1 mm"), "un nodule de 2 mm").length > 0);
+    check("a subgrade suffix matters", R.audit(rep("grade IIIB"), "grade IIIA").length > 0);
+    check("a negative score cannot borrow a positive number", R.audit(rep("T score -1.1"), "T score 1.1").length > 0);
+    check("a minus after a colon survives", R.audit(rep("Density: -40 HU"), "Density: 40 HU").length > 0);
+    check("a written unambiguous single count is audited", R.audit(rep("Un seul nodule."), "deux nodules").length > 0);
+    check("an unrelated verb does not license a left-sided finding", R.audit(rep("Left tube"), "Tube left in place.").length > 0);
+    check("a changed clock minute is flagged", R.audit(rep("10:15"), "10 h 30").length > 0);
+
+    check("2 knees cannot silently replace one side", R.audit(rep("2 knees"), "Right knee").length > 0);
+    same("a rib count is not bilateral", R.audit(rep("Fracture de deux côtes droites."), "two right rib fractures"), []);
+    same("bilateral shoulders in French", R.audit(rep("Les deux épaules"), "bilateral shoulders"), []);
+    check("two lobes do not license left lung", R.audit(rep("Left lung"), "Two lobes of the right lung").length > 0);
+    same("a two-sided organ count and a measurement stay separate", R.audit(rep("Both kidneys. Left 8 cm."), "les deux reins, gauche 8 cm"), []);
+
+    [
+      ["T-score -2.6", "score T -2,6"], ["Z score -2.1", "Score Z : -2,1"],
+      ["BI-RADS 4", "BI-RADS category 4"], ["PI-RADS 4", "PI-RADS score 4"],
+      ["TR4", "TI-RADS 4"], ["TI-RADS 4", "ACR TI-RADS TR4"],
+      ["Nodule #2, 6 mm", "Nodule 2 measures 6 mm."], ["5mm x 3", "5 x 3 mm"],
+      ["2.3cm x 4 x 5", "23 x 40 x 50 mm"], ["4 mm x 2 cm x 3", "4 × 20 × 30 mm"],
+      ["T score -2,5", "T-score: -2.5"], ["grade : III", "grade 3"], ["BI-RADS: 4", "BI-RADS 4"]
+    ].forEach(([said, written]) => same("equivalent label or dimension " + said + " -> " + written, R.audit(rep(written), said), []));
+    check("T and Z scores aren't interchangeable", R.audit(rep("Z-score -2.5"), "T-score -2.5").length > 0);
+    check("a lesion number is not a length", R.audit(rep("2 mm"), "Nodule #2, 6 mm").length > 0);
+    check("wrong second dimension cannot pass without units", R.audit(rep("3 mm x 8"), "3 mm x 5").length > 0);
+
+    const allowNormals = R.buildPrompt(Object.assign({}, notes, { normals: true }), [templates[0]]);
+    check("the normal-statement option has an explicit exception in both rules",
+      !allowNormals.includes("Never add a finding") && !allowNormals.includes("Use only the headings that have dictated content") &&
+      allowNormals.includes("List each added one under @@CHECK"));
+    const locked = R.buildPrompt(notes, [templates[0]], { locked: true });
+    check("a locked template never also asks for a different order", locked.includes("chose the first template") && !locked.includes("build your own structure"));
+    check("a breast procedure is not automatically missing a diagnostic assessment", !p.includes("a breast exam has no BI-RADS category"));
+
+    const checks = read("Liver: Normal.\n@@IMPRESSION\n- Stable.\n@@CHECKS\n- Verify side.");
+    same("variant check marker stays outside report", checks.check, ["Verify side."]);
+    check("never copy the check list as findings", !R.toPlain([checks], "en").includes("Verify side."));
+    same("a trailing check belongs to the preceding exam", R.parse(answer + "\n@@CHECK\n- Verify level.\n@@END").reports[0].check, ["Verify level."]);
+    same("plain impression header after tagged findings", read("Liver: Normal.\nIMPRESSION: Stable.").impression, ["Stable."]);
+    same("plain French conclusion after tagged findings", read("Foie : Normal.\nCONCLUSION : Stable.").impression, ["Stable."]);
+    same("explicit no items is empty", read("Liver: Normal.\n@@CHECK\n- Nothing to check.").check, []);
+    same("skip fences in an impression", read("Liver: Normal.\n@@IMPRESSION\n- Stable.\n" + "\x60\x60\x60").impression, ["Stable."]);
+    same("single question alias", R.parse("@@QUESTION\n- Side?\n@@END").questions, ["Side?"]);
+    same("a bare inline end marker stays out of copied content", read("Liver: Normal. @@END").findings[0].text, "Normal.");
+    same("inline tag starts a new section", read("Liver: Normal. @@IMPRESSION Stable.").impression, ["Stable."]);
+
+    same("a measurement after a spine level isn't a clock", R.audit(rep("L4-L5 protrusion of 12 mm"), "L4-5: 12 mm protrusion"), []);
+    same("a numbered lesion isn't a time", R.audit(rep("Lesion 2 measures 14 mm"), "Lesion 2: 14 mm"), []);
+    check("units following a numbered heading still matter", R.audit(rep("Lesion 2: 14 cm"), "Lesion 2: 14 mm").length > 0);
     return { total, fails };
   }
   root.runTests = runTests;

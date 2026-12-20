@@ -11,6 +11,8 @@
   const words = (s) => fold(s).replace(/[^a-z0-9]+/g, " ").trim();
   /* Phrases that would otherwise be mistaken for something else. Order matters. */
   const MERGE = [
+    [/ (?:de face|face et (?:de )?profil)(?= |$)/g, " frontalview"],
+    [/ gallbladder stones?| (?:calculs?|lithiases?) (?:vesiculaires?|biliaires?)| (?:bile duct|biliary) stones?/g, " gallbladder gallstone"],
     [/ gall bladder/g, " gallbladder"],
     [/ vesicule(s?) biliaire/g, " gallbladder"],
     [/ moelle osseuse/g, " marrow"],
@@ -48,6 +50,7 @@
 
   function normalize(text) {
     let t = String(text || "").normalize("NFC");
+    t = t.replace(/\bMr\.? (?=[A-Z][a-z]+\b)/g, "Mister ");
     // « côté » is a side, « côte » is a rib: tell them apart before the accents go.
     t = t.replace(/côtés?(?!\p{L})/giu, " side ").replace(/côtes?(?!\p{L})/giu, " ribword ");
     // ARM is a French MR angiogram and FAST a trauma ultrasound, unless they are an arm or a fast sequence.
@@ -59,10 +62,10 @@
   }
   /* ---------- modality ---------- */
   const STRONG = {
-    MR: / (irm|irms|mri|mra|mrcp|mre|mrv|cprm|resonance magnetique|magnetic resonance|entero irm|enteroirm|cholangio irm|arthro irm|uro irm|angio irm|bili irm|mr (angio|arthro|venogra|entero|elasto|spectro|uro|defeco|neurogra)[a-z]*) /g,
-    CT: / (ct|cta|ctv|cbct|tdm|tdms|scan|scanner|angioscan|tomodensitometrie|tomodensitometry|tacodensitometrie|coroscanner|computed tomography|uroscan) /g,
+    MR: / (irm|irms|mri|mr|mra|mrcp|mre|mrv|cprm|resonance magnetique|magnetic resonance|entero irm|enteroirm|cholangio irm|arthro irm|uro irm|angio irm|bili irm|mr (angio|arthro|venogra|entero|elasto|spectro|uro|defeco|neurogra)[a-z]*) /g,
+    CT: / (ct|cta|ctpa|ctv|angioscanner|angiotdm|cbct|tdm|tdms|scan|scanner|angioscan|tomodensitometrie|tomodensitometry|tacodensitometrie|coroscanner|computed tomography|uroscan) /g,
     US: / (echographie|echographies|echo|ultrasound|ultrason|ultrasons|ultrasonography|sonography|sonogram|us|doppler|duplex) /g,
-    XR: / (radiographie|radiographies|radiograph|radiographs|radiography|rayon x|rayons x|x ray|x rays|xray|xrays|rx|xr|cxr|kub|plain films?|panorex) /g,
+    XR: / (radiographie|radiographies|radiograph|radiographs|radiography|rayon x|rayons x|x ray|x rays|xray|xrays|rx|xr|cxr|(?<!ct )kub|plain films?|panorex) /g,
     MG: / (mammographie|mammographies|mammogram|mammograms|mammography|mammo|tomosynthese|tomosynthesis|galactographie|ductogram|angiomammographie|cesm) /g,
     NM: / (radionuclide|radionucleides?|isotopique|scintigraphie|scintigraphies|scintigraphy|pet|petct|tep|spect|datscan|muga|renogramm?e?|lymphoscintigraphy|sestamibi|dotatate|psma|hida|mibg) /g,
     FL: / (fluoroscopy|fluoroscopie|radioscopie|barium|barytee?|lavement|enema|esophagram|esophagogram|oesophagogramme|transit|upper gi|ugi|cystogram|vcug|hysterosalpingogram|hysterosalpingographie|hsg|sniff test|nephrostogram|urethrogram|ercp|cpre|sialogram) /g,
@@ -102,9 +105,23 @@
     return (firstExam === Infinity && ACT_ALONE.test(name)) || / (guided (procedure|intervention)|(procedure|intervention) (guidee?|sous) )/.test(name);
   }
 
+  // Comparisons and future exams must not supply concepts either (e.g. a
+  // mammogram mentioned only as a comparison for a breast ultrasound).
+  function currentText(t) {
+    const exam = "(?:pet scan|tep scan|pet ct|tep tdm|pet|tep|ct|cta|ctv|ctpa|tdm|irm|mri|mr|mra|mrv|ultrasound|us|echographie|echo|mammogra\\w*|x ray|radiogra\\w*|scan|scanner)";
+    const earlier = new RegExp(" (?:compar\\w*|prior|previous|precedent\\w*) (?:[a-z0-9]+ ){0,5}?" + exam + "(?= )[^.]*", "g");
+    const later = new RegExp(" (?:" + exam + "|follow up|suivi|controle) (?:du sein |mammaire |complementaire |de controle )?(?:is |est )?(?:anterieure?|precedente?|advised|recommended|recommandee?|suggested|suggeree?)(?= )", "g");
+    return t.replace(earlier, " . ").replace(later, " .")
+      .replace(/ (?:recommend|recommande|suggest|suggere|recommendation) [^.]+/g, " . ");
+  }
+
   /* Where the exam is named: the exam field, the opening words, and around any later exam name. */
   function readContext(text, exam) {
-    const t = normalize(text), e = normalize(exam);
+    const raw = String(text || "");
+    // A comma can end a comparison, but keep it within a compound exam
+    // title such as "CT chest, abdomen and pelvis".
+    const current = (s) => currentText(normalize(s.replace(/(\b(?:compar\w*|prior|previous|pr[ée]c[ée]dent\w*)\b[^.,;\n]*),\s*/gi, "$1. ")));
+    const t = current(raw), e = current(exam);
     const spots = [];
     Object.keys(STRONG).forEach((m) => matchesAll(STRONG[m], t).forEach((i) => {
       if (!COMPARING.test(t.slice(Math.max(0, i - 45), i + 1))) spots.push({ m, i });
@@ -130,10 +147,17 @@
       || / (consent|consentement|lidocaine|xylocaine|local anesthe|anesthesie locale|moderate sedation|sous anesthesie|time out)/.test(e + t);    // The sentence that names the exam: the exam field, or the first sentence with an exam word in it.
     const sentences = t.split(" . "), titled = sentences.find((s) => Object.keys(STRONG).some((m) => matchesAll(STRONG[m], s.endsWith(" ") ? " " + s.trimStart() : " " + s.trimStart() + " ").length));
     const title = e.trim() ? e : " " + (titled || sentences[0]).trim() + " ";
-    return { t: e + t, zone, title, mods, guessed, procedure };
+    // A negated or normal finding is weak evidence for a dedicated exam.
+    const clauses = /,\s/.test(raw) ? currentText(normalize(raw.replace(/,(?=\s)/g, "."))) : t;
+    const positive = e + clauses.replace(/ (?:no|negative for|without evidence of|sans signes? d|sans signes? de|pas de|pas d|aucune?|absence de|absence d|normal|chronic|prior|previous) [^.]+/g, " ")
+      .replace(/ (?:appendix|appendice) normale? | ischemi\w* chronique\w* /g, " ");
+    return { t: e + t, zone, title, positive, mods, guessed, procedure };
   }
 
   /* ---------- engine ---------- */
+  // Incidental anatomy in findings should not displace the named body part.
+  // A specific positive diagnosis can still call for a dedicated template.
+  const ANATOMY = /^(brain|neck|chest|abdomen|pelvis|femalepelvis|liver|kidney|bladder|orbit|sinus|ear|hip|knee|foot|ankle|elbow|wrist|shoulder|hand|ribs|gallbladder|pancreas|adrenal|heart|coronary|breast|axilla|thyroid|leg|humerus|forearm|femur|cspine|tspine|lspine|spine)$/;
   const FILLER = /^(de|du|des|la|le|les|un|une|et|ou|of|the|and|or|for|with|avec|pour|to|in|en|au|aux|sur|par|not|hors|general|xray|ray|ct|mri|mr|ultrasound|irm|tdm|echographie|radiographie|mammogram|mammographie|scintigraphie|scan|report|rapport|imaging|imagerie|complete)$/;
   function createMatcher(templates, concepts) {
     const dict = {};
@@ -166,13 +190,19 @@
         return memo[c];
       };
       const otherExam = (t) => t.m !== "IR" && t.m !== "OT" && ctx.mods.size > 0 && !ctx.mods.has(t.m);
-      const inTitle = (c) => (dict[c] || []).some((a) => ctx.title.includes(a));
+      const inTitle = (c) => (dict[c] || []).some((a) => ctx.title.includes(a) && ctx.positive.includes(a));
+      const hasRegion = Object.keys(dict).some((c) => ANATOMY.test(c) && inTitle(c));
+      const supported = (c) => (dict[c] || []).some((a) => ctx.positive.includes(a));
       const scored = [];
       list.forEach(({ t, need, hint, names }, order) => {
         let best = null;
         need.forEach((alt) => {
           let s = 0, hit = 0, named = 0;
           alt.forEach((c) => { const f = find(c); if (f === 2) { s += weight(c) + 6; hit++; named++; } else if (f === 1) { s += weight(c) * 0.6; hit++; } else s -= 12; });
+          if (hit === alt.length) {
+            if (alt.some((c) => c !== "prosthesis" && !supported(c) && !(c === "pe" && inTitle("ctaword")))) s -= 24;
+            if (hasRegion && alt.every((c) => (ANATOMY.test(c) || c === "fracture") && !inTitle(c))) s -= 10;
+          }
           // A rare concept in the exam name itself settles it: "MIBG scan", "Mammogram with implants".
           if (hit === alt.length && !otherExam(t) && alt.some((c) => rare[c] <= 2 && inTitle(c))) s += 17;
           if (hit && (!best || s > best.s)) best = { s, full: hit === alt.length, named };

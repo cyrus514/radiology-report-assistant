@@ -70,7 +70,6 @@
   }
 
   function renderView() {
-    const blank = view.mode === "empty";
     const body = view.reports.map(renderReport);
     if (!body.length && !view.questions.length) body.push(el("p", "empty", view.mode === "writing" ? "Writing…" : "Your report appears here after you press Write report."));
     reportEl.replaceChildren(...body);
@@ -90,18 +89,26 @@
     chip.hidden = !names[view.mode] || !view.reports.length;
     chip.textContent = names[view.mode] || ""; chip.className = "chip" + (view.mode === "example" ? " example" : "");
     basicNote.hidden = view.mode !== "basic"; basicNote.textContent = view.note || "";
-    $("copy").disabled = blank || !view.reports.length || view.mode === "writing";
     renderStale();
   }
-  function show(next) { view = Object.assign({ mode: "empty", reports: [], questions: [], language: F.language.value, flags: [], note: "", from: "" }, next); renderView(); }
+  let copyAttempt = 0;
+  function show(next) {
+    copyAttempt++;
+    delete $("copy").dataset.busy;
+    view = Object.assign({ mode: "empty", reports: [], questions: [], language: F.language.value, flags: [], note: "", from: "" }, next);
+    renderView();
+  }
   /* Every report remembers the text it was written from. Once that text changes, it must not pass for the current one. */
-  const textOf = (n) => TEXT.map((k) => n[k]).join("\n\u0001");
+  const textOf = (n) => JSON.stringify(TEXT.map((k) => n[k]).concat(n.language, n.style, n.normals, n.template));
+  let requestFrom = "";
   const isStale = () => !!view.from && view.from !== textOf(readForm());
   function renderStale() {
     const old = isStale(), box = $("stale");
+    $("copy").disabled = old || !!ctl || !view.reports.length || view.mode === "writing" || !!view.incomplete || !!recording;
+    $("answer").disabled = !!ctl || old;
     box.hidden = !old;
-    box.textContent = !old ? "" : view.mode === "questions" ? "The text on the left changed after these questions were asked. Press Write report to start again." : "This report was written from different text than what is on the left now. Press Write report to update it.";
-    if (!$("copy").dataset.busy) $("copy").textContent = old ? "Copy old report" : "Copy report";
+    box.textContent = !old ? "" : view.mode === "questions" ? "The input changed after these questions were asked. Press Write report to start again." : "This report was written from different input. Press Write report to update it.";
+    if (!$("copy").dataset.busy) $("copy").textContent = "Copy report";
   }
 
   /* ---------- form and draft ---------- */
@@ -117,8 +124,13 @@
   function saveDraft() { try { localStorage.setItem(KEY, JSON.stringify(readForm())); } catch (e) { /* storage can be off */ } }
   function loadDraft() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
   let saveTimer;
-  function changed() { clearTimeout(saveTimer); saveTimer = setTimeout(() => { saveDraft(); showClosest(); }, 350); }
-  $("f").addEventListener("input", () => { renderStale(); changed(); });
+  function changed() {
+    if (ctl && requestFrom && requestFrom !== textOf(readForm())) ctl.abort();
+    renderStale();
+    clearTimeout(saveTimer); saveTimer = setTimeout(() => { saveTimer = null; saveDraft(); showClosest(); }, 350);
+  }
+  $("f").addEventListener("input", changed);
+  addEventListener("pagehide", () => { if (saveTimer) saveDraft(); });
 
   /* ---------- matching ---------- */
   const dictated = (n) => [n.exam, n.findings, n.impression, n.technique].filter(Boolean).join("\n");
@@ -136,7 +148,7 @@
       const best = matcher.match(dictated(n), { exam: n.exam }), fits = !best.sure || best.hits.some((h) => h.template.id === n.template);
       if (fits) box.textContent = "This template sets the order. Other templates are used only for findings it has no place for.";
       else {
-        const b = el("button", null, "Choose for me"); b.type = "button"; b.addEventListener("click", () => { F.template.value = ""; saveDraft(); showClosest(); });
+        const b = el("button", null, "Choose for me"); b.type = "button"; b.addEventListener("click", () => { F.template.value = ""; changed(); saveDraft(); showClosest(); });
         box.append(document.createTextNode("You picked " + byId[n.template].en + ", but this dictation looks like "), el("b", null, best.hits[0].template.en), document.createTextNode(". "), b);
       }
       return;
@@ -157,18 +169,18 @@
     [/\bCBD\b/g, "common bile duct"], [/\bGB\b/g, "gallbladder"], [/\bDVT\b/g, "deep venous thrombosis"], [/\bAAA\b/g, "abdominal aortic aneurysm"], [/\bIVC\b/g, "inferior vena cava"],
     [/\bPE\b/g, "pulmonary embolism"], [/\bCHF\b/g, "congestive heart failure"],
     [/\bw\/o\b/gi, "without"], [/\bw\//gi, "with "], [/\bb\/l\b/gi, "bilateral"], [/\bbilat\b/gi, "bilateral"], [/\bs\/p\b/gi, "status post"], [/\bc\/w\b/gi, "consistent with"], [/\br\/o\b/gi, "rule out"],
-    [/\bhx\b/gi, "history"], [/\bddx\b/gi, "differential diagnosis"], [/\bfxs\b/gi, "fractures"], [/\bfx\b/gi, "fracture"], [/\beff\b/gi, "effusion"], [/\bnml?\b/gi, "normal"],
+    [/\bhx\b/gi, "history"], [/\bddx\b/gi, "differential diagnosis"], [/\bfxs\b/gi, "fractures"], [/\bfx\b/gi, "fracture"], [/\beff\b/gi, "effusion"], [/\bnml\b/gi, "normal"],
     [/\bunchg\b/gi, "unchanged"], [/\bprev\b/gi, "previous"], [/\bapprox\b/gi, "approximately"], [/\brec\b/gi, "recommend"], [/\bmod\b/gi, "moderate"], [/\bsm\b/gi, "small"], [/\blg\b/gi, "large"],
     [/\bsig\b/gi, "significant"], [/\babd\b/gi, "abdomen"],
-    [/\bR\b(?![-'’/]|\s*\d)/g, "right"], [/\bL\b(?![-'’/]|\s*\d)/g, "left"] // not « L'épaule », "L-spine" or "L 4"
-  ];  function sentence(s) {
+    [/\bR\b(?![-'’/]|\s*\d)/g, "right"], [/(?<!\d\s*)\bL\b(?![-'’/]|\s*\d)/g, "left"] // not « L'épaule », "L-spine" or "L 4"
+  ];
+  function sentence(s) {
     let t = s;
-    if (!/coronar|stenos|arter|cad\b/i.test(t)) t = t.replace(/\bLAD\b/g, "lymphadenopathy"); // otherwise it may be the artery
     ABBR.forEach(([re, rep]) => { t = t.replace(re, rep); });
     t = t.replace(/\s{2,}/g, " ").trim(); if (!t) return "";
     t = t.charAt(0).toUpperCase() + t.slice(1); return /[.!?]$/.test(t) ? t : t + ".";
   }
-  const lines = (s) => s.split(/\n|;/).map((x) => x.trim().replace(/^[-*•]\s*/, "")).filter(Boolean).map(sentence);
+  const lines = (s) => s.split(/\n|;/).map((x) => x.trim().replace(/^(?:-\s+|[*•]\s*)/, "")).filter(Boolean).map(sentence);
   function useBasic(n, why) {
     const r = Object.assign(R.emptyReport(), { title: n.exam, indication: n.indication && sentence(n.indication), comparison: n.comparison && sentence(n.comparison), technique: n.technique && sentence(n.technique), findings: lines(n.findings).map((text) => ({ heading: "", text })), impression: lines(n.impression) });
     show({ mode: "basic", from: textOf(n), reports: [r], flags: r.impression.length ? [] : ["No conclusion was written separately. Check that the report has one before signing."], note: why + " This is basic formatting only: no templates, translation or rewording." });
@@ -179,7 +191,7 @@
   function getSample() {
     if (sampleChecked) return Promise.resolve(sample);
     if (!window.claude || typeof window.claude.use !== "function") { sampleChecked = true; return Promise.resolve(null); }
-    return window.claude.use("sample").then((s) => { sample = s; sampleChecked = true; return s; }).catch(() => { sampleChecked = true; return null; });
+    return Promise.resolve().then(() => window.claude.use("sample")).then((s) => { sample = s; sampleChecked = true; return s; }).catch(() => { sampleChecked = true; return null; });
   }
   const ERR = {
     rate_limited: "Too many requests right now. Wait a moment and press Write report again.",
@@ -196,96 +208,148 @@
   const orStop = (promise, signal) => Promise.race([promise, new Promise((_, no) => { const end = () => no({ code: "cancelled" }); if (signal.aborted) end(); else signal.addEventListener("abort", end, { once: true }); })]);
 
   async function write(qa) {
-    if (ctl) return;
+    if (ctl || resetting) return;
     const mine = ctl = new AbortController(), before = view;
-    $("go").disabled = $("answer").disabled = true; $("stop").hidden = false; setStatus("Reading the dictation…");
+    $("go").disabled = $("answer").disabled = $("copy").disabled = true; $("stop").hidden = false; setStatus("Reading the dictation…");
     try {
-      await orStop(endDictation(), mine.signal); // the last words may still be on their way
+      if (recording && !await orStop(endDictation(), mine.signal)) { setStatus("Dictation hasn't finished. Check the last words before writing.", true); return; } // the last words may still be on their way
       const n = readForm();
+      requestFrom = textOf(n);
+      if (qa.length && (before.mode !== "questions" || before.from !== requestFrom)) { renderStale(); setStatus("The input changed. Press Write report again.", true); return; }
       if (!n.findings) { setStatus("Add your dictation first.", true); F.findings.focus(); return; }
-      clearTimeout(saveTimer); saveDraft();
+      clearTimeout(saveTimer); saveTimer = null; saveDraft();
       const s = await orStop(getSample(), mine.signal);
       if (!s) { useBasic(n, "Claude isn't available in this view."); setStatus(""); return; }
       await orStop(libraryReady, mine.signal);
       let { list, locked } = findTemplates(n);
       if (!list.length && templates.length) {
         setStatus("Looking for the closest templates…");
-        try { const pick = await s(R.buildPickPrompt(n, templates), { modelTier: "quick", signal: mine.signal }); list = pick.text.split(/[,\s]+/).map((id) => byId[id]).filter(Boolean).slice(0, 4); }
+        try { const pick = await orStop(s(R.buildPickPrompt(n, templates), { modelTier: "quick", signal: mine.signal }), mine.signal); list = pick.text.split(/[,\s]+/).map((id) => byId[id]).filter(Boolean).slice(0, 4); }
         catch (e) { if (e && e.code === "cancelled") throw e; }
       }
-      show({ mode: "writing", language: n.language }); setStatus(list.length ? "Writing the report…" : "Writing without a template…");
+      show({ mode: "writing", language: n.language, from: requestFrom }); setStatus(list.length ? "Writing the report…" : "Writing without a template…");
       let due = false, latest = "";
-      const draw = () => { due = false; if (ctl !== mine || view.mode !== "writing") return; const p = R.parse(latest); if (p.reports.length) { view.reports = p.reports; renderView(); } };
-      const res = await s(R.buildPrompt(n, list, { locked, qa }), { signal: mine.signal, onText: ({ text }) => { latest = text; if (!due) { due = true; requestAnimationFrame(draw); } } });
+      const draw = () => { due = false; if (ctl !== mine || mine.signal.aborted || view.mode !== "writing" || isStale()) return; const p = R.parse(latest); if (p.reports.length) { view.reports = p.reports; renderView(); } };
+      const res = await orStop(s(R.buildPrompt(n, list, { locked, qa }), { signal: mine.signal, onText: ({ text }) => { latest = text; if (!due) { due = true; requestAnimationFrame(draw); } } }), mine.signal);
+      if (mine.signal.aborted || isStale()) throw { code: "cancelled" };
       const out = R.parse(res.text);
       if (out.reports.length) {
         const said = [n.exam, n.indication, n.comparison, n.technique, n.findings, n.impression].concat((qa || []).map((q) => q.a)).join("\n");
         const flags = []; out.reports.forEach((r) => flags.push(...R.audit(r, said), ...r.check));
         out.questions.forEach((q) => flags.push("Claude asks: " + q));
-        if (res.truncated || (!out.done && !out.reports[out.reports.length - 1].impression.length)) flags.unshift("The report was cut off before the end. Press Write report again.");
-        show({ mode: "claude", from: textOf(n), reports: out.reports, language: n.language, flags: [...new Set(flags)] });
-        setStatus("Done. Read it through before you sign.");
+        const incomplete = res.truncated || out.incomplete || out.reports.some((r) => !r.findings.length && !r.impression.length) ||
+          (!out.done && !out.reports[out.reports.length - 1].impression.length);
+        if (incomplete) flags.unshift("The report was cut off before the end. Press Write report again.");
+        show({ mode: "claude", incomplete, from: textOf(n), reports: out.reports, language: n.language, flags: [...new Set(flags)] });
+        setStatus(incomplete ? "Incomplete report." : "Done. Read it through before you sign.", incomplete);
       } else if (out.questions.length) {
         show({ mode: "questions", from: textOf(n), language: n.language, asked: qa || [], questions: out.questions.slice(0, 3).map((q) => ({ q, a: "" })) });
         setStatus("Answer the questions, then finish the report."); $("q0").focus();
       } else throw { code: res.text.trim() ? "bad_shape" : "empty_completion" };
     } catch (err) {
       const code = err && err.code;
-      if (UNAVAILABLE.includes(code)) { sample = null; useBasic(readForm(), "Claude wasn't allowed for this page."); setStatus(""); }
+      if (UNAVAILABLE.includes(code) && !qa.length) { sample = null; useBasic(readForm(), "Claude wasn't allowed for this page."); setStatus(""); }
       else { show(before); setStatus(code === "cancelled" ? "Stopped." : ERR[code] || ERR.upstream_error, code !== "cancelled"); }
     } finally {
-      ctl = null; $("go").disabled = $("answer").disabled = false; $("stop").hidden = true;
+      ctl = null; requestFrom = ""; $("go").disabled = false; $("stop").hidden = true; renderStale();
     }
   }
   $("f").addEventListener("submit", (e) => { e.preventDefault(); write([]); });
   questionsEl.addEventListener("submit", (e) => { e.preventDefault(); write((view.asked || []).concat(view.questions.map((q) => ({ q: q.q, a: q.a || "" })))); });
   F.findings.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); write([]); } });
   $("stop").addEventListener("click", () => { if (ctl) ctl.abort(); });
-  $("example").addEventListener("click", async () => { if (ctl) return; await endDictation(); if (ctl) return; fillForm(EXAMPLE_INPUT); saveDraft(); show({ mode: "example", reports: [EXAMPLE_REPORT], language: "en" }); setStatus(""); });
-  $("clear").addEventListener("click", async () => { if (ctl) return; await endDictation(); if (ctl) return; fillForm({ style: F.style.value, normals: F.normals.checked, language: F.language.value }); saveDraft(); show({}); setStatus(""); F.findings.focus(); });
+  let resetting = false;
+  async function reset(example) {
+    if (ctl || resetting) return;
+    resetting = true;
+    $("go").disabled = true;
+    const stopped = endDictation();
+    recording = null;
+    partial.textContent = "";
+    const n = example ? EXAMPLE_INPUT : { style: F.style.value, normals: F.normals.checked, language: F.language.value };
+    fillForm(n); saveDraft();
+    show(example ? { mode: "example", from: textOf(readForm()), reports: [EXAMPLE_REPORT], language: "en" } : {});
+    setStatus("");
+    if (!example) F.findings.focus();
+    if (!await stopped) setStatus("The microphone may still be on. Stop it before dictating again.", true);
+    resetting = false;
+    $("go").disabled = false;
+  }
+  $("example").addEventListener("click", () => reset(true));
+  $("clear").addEventListener("click", () => reset(false));
 
   $("copy").addEventListener("click", async () => {
-    const b = $("copy"); if (!view.reports.length) return; b.dataset.busy = "1";
-    try { await navigator.clipboard.writeText(R.toPlain(view.reports, view.language)); b.textContent = "Copied"; }
+    const b = $("copy"), source = view;
+    if (b.disabled || isStale() || !view.reports.length || b.dataset.busy) return;
+    const attempt = ++copyAttempt;
+    b.dataset.busy = "1";
+    const release = () => { if (attempt === copyAttempt) { delete b.dataset.busy; renderStale(); } };
+    // The clipboard permission prompt may be left unanswered.
+    setTimeout(release, 5000);
+    try { await navigator.clipboard.writeText(R.toPlain(view.reports, view.language)); if (attempt === copyAttempt && source === view && !isStale() && !b.disabled) b.textContent = "Copied"; }
     catch (e) {
+      if (attempt !== copyAttempt || source !== view || isStale() || b.disabled) { release(); return; }
       const range = document.createRange(); range.selectNodeContents(reportEl);
       const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range); b.textContent = "Selected, press Ctrl+C";
     }
-    setTimeout(() => { delete b.dataset.busy; renderStale(); }, 2200);
+    setTimeout(release, 2200);
   });
 
   /* ---------- dictation ---------- */
   const mic = $("mic"), partial = $("partial");
-  let dict = null, dictState = "idle", target = F.findings;
+  let dict = null, dictState = "idle", target = F.findings, recording = null, stopping = null, finish = null;
   TEXT.forEach((k) => F[k].addEventListener("focus", () => { target = F[k]; }));
   /* Stops the microphone and waits for the last words, at most 5 seconds. */
   function endDictation() {
-    if (!dict || dictState === "idle") return Promise.resolve();
-    return Promise.race([dict.stop().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
+    if (!dict || dictState === "idle") return Promise.resolve(true);
+    if (!stopping) {
+      // stop() can resolve before the last final. Wait for idle and share
+      // this wait with a simultaneous Write or Clear.
+      stopping = new Promise((resolve) => {
+        const timer = setTimeout(() => finish(false), 5000);
+        finish = (ok) => { clearTimeout(timer); resolve(ok); finish = null; };
+      }).finally(() => { stopping = null; });
+      Promise.resolve().then(() => dict.stop()).catch(() => { if (finish) finish(false); });
+    }
+    return stopping;
   }
   if (window.claude && typeof window.claude.use === "function") {
-    window.claude.use("dictation").then((d) => {
+    Promise.resolve().then(() => window.claude.use("dictation")).then((d) => {
       if (!d) return;
       dict = d; mic.hidden = false;
-      d.onPartial(({ text }) => { partial.textContent = text; });
-      d.onFinal(({ text }) => { target.value += target.value ? text : text.replace(/^\s+/, ""); partial.textContent = ""; renderStale(); changed(); });
+      d.onPartial(({ text }) => { if (recording) partial.textContent = text; });
+      d.onFinal(({ text }) => {
+        if (!recording) return;
+        const space = recording.value && !/\s$/.test(recording.value) && !/^[\s.,;:!?]/.test(text);
+        recording.value += recording.value ? (space ? " " : "") + text : text.trimStart();
+        partial.textContent = ""; changed();
+      });
       d.onState(({ state, reason }) => {
         dictState = state;
         mic.setAttribute("aria-pressed", state !== "idle" ? "true" : "false");
         $("mic-label").textContent = state === "listening" ? "Stop" : state === "starting" ? "Starting…" : state === "finishing" ? "Finishing…" : "Dictate";
         if (state === "idle") {
+          recording = null;
+          if (finish) finish(!reason || reason === "stopped");
           partial.textContent = "";
           if (reason === "not_granted" || reason === "unavailable") mic.hidden = true;
           else if (reason === "rate_limited" || reason === "upstream_error") setStatus("Dictation stopped. Try the mic again in a moment.", true);
         }
+        renderStale();
       });
     }).catch(() => {});
   }
   mic.addEventListener("mousedown", (e) => e.preventDefault()); // keep focus on the field being dictated into
-  mic.addEventListener("click", () => {
-    if (!dict) return;
-    if (dictState !== "idle") { dict.stop().catch(() => {}); return; }
-    dict.start().catch((e) => { if (e && e.code === "not_granted") mic.hidden = true; });
+  mic.addEventListener("click", async () => {
+    if (!dict || resetting) return;
+    if (dictState !== "idle") { endDictation(); return; }
+    if (ctl) return;
+    recording = target; dictState = "starting"; renderStale();
+    try { await dict.start(); }
+    catch (e) {
+      recording = null; dictState = "idle"; renderStale();
+      if (e && e.code === "not_granted") mic.hidden = true;
+    }
   });
 
   /* ---------- library ---------- */
@@ -304,7 +368,7 @@
       if (t.ref.length) { const l = el("div", "links"); t.ref.forEach((k) => { if (sources[k]) l.append(link(sources[k])); }); body.append(el("p", "hint", t.lv === 3 ? "No ready-made template was found for this exam, so this is a standard checklist. Related reading:" : "Sources:"), l); }
       else body.append(el("p", "hint", "No ready-made template was found for this exam, so this is a standard checklist."));
       const use = el("button", null, "Use for this report"); use.type = "button";
-      use.addEventListener("click", () => { F.template.value = t.id; saveDraft(); showClosest(); F.findings.focus(); });
+      use.addEventListener("click", () => { F.template.value = t.id; changed(); saveDraft(); showClosest(); F.findings.focus(); });
       const act = el("div"); act.append(use); body.append(act);
       d.append(body);
     });
@@ -351,8 +415,8 @@
     libraryReady = loadLibrary();
     getSample();
     const draft = loadDraft();
-    if (draft && draft.findings !== EXAMPLE_INPUT.findings) { fillForm(draft); show({}); }
-    else { fillForm(EXAMPLE_INPUT); show({ mode: "example", reports: [EXAMPLE_REPORT], language: "en" }); }
+    if (draft) { fillForm(draft); show({}); }
+    else { fillForm(EXAMPLE_INPUT); show({ mode: "example", from: textOf(readForm()), reports: [EXAMPLE_REPORT], language: "en" }); }
     if (saved && saved.form && saved.view) { fillForm(saved.form); show(saved.view.mode === "writing" ? {} : saved.view); }
   }
   const hot = window.claude && window.claude.hot;
