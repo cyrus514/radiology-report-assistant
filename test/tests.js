@@ -335,6 +335,15 @@
 
     /* Follow-up guidance */
     const rules = recommendations, ruleIds = new Set(rules.map((g) => g.k));
+    const told = (impression, added) => Object.assign(R.emptyReport(), { findings: [{ heading: "", text: "x" }], impression, added });
+    [[["3 mm gallbladder polyp. No further imaging follow-up is required."], "Polype de 3 mm de la vésicule", [{ id: "gallbladder-polyp", text: "No further imaging follow-up is required" }]],
+      [["Correlation with radiographs is recommended."], "Corrélation avec des radiographies", []],
+      [["Healing fracture, surgical hardware in place."], "Fracture en voie de guérison, matériel chirurgical en place", []]]
+      .forEach(([line, said, added]) => same("no false advice warning: " + line[0], R.audit(told(line, added), said, rules), []));
+    same("an added sentence without its full stop can still be removed", R.impressionParts(told(["Polyp. No follow-up is required."], [{ id: "practice", text: "No follow-up is required" }]))[0].map((s) => !!s.added), [false, true]);
+    [["Pneumatocéphalie avec oto-mastoïdite gauche", "pneumocephalus"], ["Occlusion du grêle", "bowel"], ["Micro polype de 3 mm de la vésicule biliaire", "gallbladder-polyp"]]
+      .forEach(([said, id]) => check("guidance for " + said, R.guidance(said, rules).some((g) => g.k === id)));
+    same("a finding that correlates with another exam is not advice", R.audit(told(["Lesion correlates with the ultrasound finding."], []), "Lésion vue en échographie", rules), []);
     check("distinct recommendation ids", ruleIds.size === rules.length && rules.length > 0);
     check("recommendations have a basis and sources", rules.every((g) => g.t && g.r && g.w && /^[GSP]$/.test(g.b) &&
       (g.b === "P" || g.ref.length) && g.ref.every((k) => keys.has(k))));
