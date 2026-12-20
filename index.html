@@ -75,12 +75,17 @@ button.primary:hover { filter: brightness(1.08); }
 button:disabled { opacity: 0.55; cursor: default; }
 button.ghost { background: transparent; border-color: transparent; color: var(--muted); padding-inline: 8px; }
 button.ghost:hover { color: var(--ink); border-color: var(--line); }
-.mic { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; font-size: 0.78rem; font-family: var(--f-ui); text-transform: none; letter-spacing: 0; border-radius: 999px; }
-.mic .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.field-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.spoken { display: flex; align-items: center; gap: 6px; }
+.spoken select { width: auto; padding: 4px 6px; font-size: 0.9rem; }
+.mic { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; color: var(--accent); border-color: currentColor; font-weight: 600; }
+.mic:hover { background: var(--accent-soft); }
 .mic[aria-pressed="true"] { border-color: var(--danger); color: var(--danger); }
-.mic[aria-pressed="true"] .dot { background: var(--danger); animation: pulse 1.2s ease-in-out infinite; }
-@keyframes pulse { 50% { opacity: 0.3; } }
-@media (prefers-reduced-motion: reduce) { .mic[aria-pressed="true"] .dot { animation: none; } }
+.additions { margin: 14px 16px 0; padding: 12px; background: var(--accent-soft); border-radius: 8px; font-size: 0.9rem; }
+.additions p { margin: 8px 0 4px; }
+.additions button { padding: 2px 8px; margin-left: auto; }
+.additions .links { align-items: center; }
+.report .added { text-decoration: underline dotted var(--accent); text-underline-offset: 3px; }
 .partial { font-family: var(--f-report); font-size: 0.82rem; color: var(--muted); font-style: italic; min-height: 0; }
 .hint { font-size: 0.85rem; color: var(--muted); margin: 0; }
 .hint b { color: var(--ink); font-weight: 600; }
@@ -144,18 +149,23 @@ footer ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px;
 <div class="wrap">
   <header class="top">
     <h1>Radiology Report Writer</h1>
-    <p>Dictate or paste your findings in French or English. You get a formal report, ordered by the closest report template and built only from what you said.</p>
+    <p>Dictate or paste your findings in French or English. You get a formal report, ordered by the closest report template with any added recommendations marked for your review.</p>
   </header>
-  <div class="phi">Leave out names, file numbers, dates of birth and other patient identifiers. Your dictation is sent to Claude on your own account to write the report.</div>
+  <div class="phi">Leave out names, file numbers, dates of birth and other patient identifiers. When you use Dictate, Claude turns your speech into text. Your dictation is sent to Claude on your own account to write the report.</div>
 
   <main class="grid">
     <section class="panel" aria-labelledby="in-h">
       <div class="panel-head"><h2 id="in-h">Your dictation</h2></div>
       <form id="f" autocomplete="off">
         <div class="field">
-          <label for="findings">Exam, findings and conclusion
-            <button type="button" class="mic" id="mic" hidden aria-pressed="false"><span class="dot"></span><span id="mic-label">Dictate</span></button>
-          </label>
+          <div class="field-head">
+            <label for="findings">Exam, findings and conclusion</label>
+            <button type="button" class="mic" id="mic" aria-controls="findings" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="1" width="5" height="9" rx="2.5"/><path d="M3 7a5 5 0 0 0 10 0M8 12v3M5 15h6"/></svg><span id="mic-label">Dictate</span></button>
+          </div>
+          <div class="spoken">
+            <label for="spoken">Spoken language</label>
+            <select id="spoken"><option value="fr" selected>Français</option><option value="en">English</option></select>
+          </div>
           <textarea id="findings" rows="13" placeholder="Everything can go here.&#10;&#10;IRM du genou gauche. Déchirure complexe de la corne postérieure du ménisque interne. Épanchement léger. Conclusion…"></textarea>
           <div class="partial" id="partial" aria-live="polite"></div>
         </div>
@@ -179,6 +189,7 @@ footer ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px;
           </div>
         </div>
         <label class="check" for="normals"><input type="checkbox" id="normals"><span>Add standard normal statements for structures I didn't mention</span></label>
+        <label class="check" for="recommendations"><input type="checkbox" id="recommendations" checked><span>Check my recommendations and add a missing one when it matters</span></label>
         <details class="more" id="more">
           <summary>Separate fields for exam, indication, comparison…</summary>
           <div class="more-body">
@@ -188,7 +199,14 @@ footer ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px;
               <div class="field"><label for="comparison">Comparison</label><input type="text" id="comparison"></div>
             </div>
             <div class="field"><label for="technique">Technique</label><input type="text" id="technique"></div>
-            <div class="field"><label for="impression">Conclusion <small>written from the findings if left blank</small></label><textarea id="impression" rows="3"></textarea></div>
+            <div class="field">
+              <div class="field-head">
+                <label for="impression">Conclusion <small>written from the findings if left blank</small></label>
+                <button type="button" class="mic" id="mic-impression" aria-controls="impression" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="1" width="5" height="9" rx="2.5"/><path d="M3 7a5 5 0 0 0 10 0M8 12v3M5 15h6"/></svg><span id="mic-impression-label">Dictate</span></button>
+              </div>
+              <textarea id="impression" rows="3"></textarea>
+              <div class="partial" id="partial-impression" aria-live="polite"></div>
+            </div>
           </div>
         </details>
         <div class="actions">
@@ -209,6 +227,10 @@ footer ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px;
       <p class="stale" id="stale" role="status" hidden></p>
       <p class="basis" id="basic-note" hidden></p>
       <div id="basis"></div>
+      <div class="additions" id="added" hidden>
+        <strong>Recommendations added, not dictated</strong>
+        <div id="added-list"></div>
+      </div>
       <div class="flags" id="flags" hidden><strong>Check before signing</strong><ul id="flag-list"></ul></div>
       <form class="questions" id="questions" hidden>
         <h3>A few answers are needed first</h3>
@@ -232,6 +254,11 @@ footer ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px;
       <div><button type="button" id="lib-more" hidden>Show more</button></div>
     </div>
   </section>
+
+  <details class="panel lib more" id="rules">
+    <summary>Follow-up guidance</summary>
+    <div class="lib-list" id="rule-list">Loading guidance…</div>
+  </details>
 
   <footer>
     <h2>Where the templates come from</h2>

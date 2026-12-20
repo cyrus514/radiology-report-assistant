@@ -3,18 +3,23 @@
   const $ = (id) => document.getElementById(id);
   const M = window.RRWMatcher, R = window.RRWReport;
   const TEXT = ["exam", "indication", "comparison", "technique", "findings", "impression"];
-  const F = {}; TEXT.concat("style", "normals", "language", "template").forEach((k) => { F[k] = $(k); });
+  const F = {}; TEXT.concat("style", "normals", "language", "template", "spoken", "recommendations").forEach((k) => { F[k] = $(k); });
   const statusEl = $("status"), chip = $("chip"), basisEl = $("basis"), flagsEl = $("flags"), reportEl = $("report"), basicNote = $("basic-note"), questionsEl = $("questions");
   const MODALITY = { XR: "X-ray", CT: "CT", MR: "MRI", US: "Ultrasound", MG: "Mammography", FL: "Fluoroscopy", NM: "Nuclear medicine and PET", IR: "Procedures", DX: "Bone density", OT: "General" };
   const LEVEL = { 1: "RSNA", 2: "Published standard", 3: "Own checklist" };
 
-  let templates = [], byId = {}, sources = {}, matcher = null, libraryReady = null;
+  let templates = [], byId = {}, sources = {}, rules = [], matcher = null, libraryReady = null;
   /* What is on the right-hand side. Kept as plain data so it can be restored after an update. */
   let view = { mode: "empty", reports: [], questions: [], language: "en", flags: [], from: "" };
 
   function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
   function link(source) { const a = el("a", null, source.label); a.href = source.url; a.target = "_blank"; a.rel = "noopener"; return a; }
-  function setStatus(t, err) { statusEl.textContent = t || ""; statusEl.className = "status" + (err ? " err" : ""); }
+  const statusHome = statusEl.parentNode;
+  function setStatus(t, err, mic) {
+    const home = mic ? mic.field.parentNode : statusHome;
+    if (statusEl.parentNode !== home) home.append(statusEl);
+    statusEl.textContent = t || ""; statusEl.className = "status" + (err ? " err" : "");
+  }
 
   const EXAMPLE_INPUT = {
     findings: "Scan thoracique avec contraste. Comparé au scan de mars 2025. Fumeur, toux depuis 6 semaines. Nodule spiculé du lobe supérieur droit de 1,8 cm, nouveau. Emphysème centrolobulaire léger des lobes supérieurs. Petit épanchement pleural droit. Pas d'adénopathie. Coeur de taille normale, pas d'épanchement péricardique. Ancienne fracture-tassement de T7 inchangée. Conclusion, nodule suspect du lobe supérieur droit, TEP scan recommandé.",
@@ -34,6 +39,14 @@
   };
 
   /* ---------- report panel ---------- */
+  function impressionItem(tag, parts) {
+    const node = el(tag);
+    parts.forEach((s, i) => {
+      if (i) node.append(document.createTextNode(" "));
+      node.append(s.added ? el("span", "added", s.text) : document.createTextNode(s.text));
+    });
+    return node;
+  }
   function renderReport(r) {
     const lang = R.languageOf(r, view.language), L = R.labels(lang, r), colon = lang === "fr" ? " :" : ":";
     const box = el("div", "one"); box.lang = lang;
@@ -49,17 +62,48 @@
     }
     if (r.impression.length) {
       const b = el("div", "block"); b.append(el("span", "sec-title", L.impression + colon));
-      if (r.impression.length === 1) b.append(el("p", null, r.impression[0]));
-      else { const ol = el("ol"); r.impression.forEach((i) => ol.append(el("li", null, i))); b.append(ol); }
+      const items = R.impressionParts(r);
+      if (items.length === 1) b.append(impressionItem("p", items[0]));
+      else { const ol = el("ol"); items.forEach((i) => ol.append(impressionItem("li", i))); b.append(ol); }
       box.append(b);
     }
     return box;
   }
 
+  function ruleLinks(rule) {
+    const row = el("div", "links");
+    const basis = { G: "from the full guideline", S: "from a summary of the guideline", P: "usual practice" };
+    row.append(el("span", "hint", rule ? basis[rule.b] : "Unknown rule"));
+    if (rule && rule.ref) rule.ref.forEach((k) => { if (sources[k]) row.append(link(sources[k])); });
+    return row;
+  }
+  function reportFlags(reports, said, other = []) {
+    const flags = other.slice();
+    reports.forEach((r) => flags.push(...R.audit(r, said, rules), ...r.check));
+    return [...new Set(flags)];
+  }
+  function removeAddition(r, a) {
+    if (ctl || view.mode !== "claude") return;
+    r.impression = R.impressionParts(r).map((line) => line.filter((s) => s.added !== a).map((s) => s.text).join(" ")).filter(Boolean);
+    r.added = r.added.filter((item) => item !== a);
+    if (view.said != null) view.flags = reportFlags(view.reports, view.said, view.other);
+    show(view);
+  }
   function renderBasis() {
     basisEl.replaceChildren();
+    const list = $("added-list");
+    list.replaceChildren(); $("added").hidden = true;
     if (view.mode !== "claude" && view.mode !== "example") return;
     view.reports.forEach((r) => {
+      const parts = R.impressionParts(r).flat();
+      (r.added || []).forEach((a) => {
+        const row = ruleLinks(a.id === "practice" ? { b: "P" } : rules.find((g) => g.k === a.id));
+        const remove = el("button", null, "Remove"); remove.type = "button";
+        remove.disabled = !parts.some((s) => s.added === a);
+        remove.addEventListener("click", () => removeAddition(r, a));
+        row.append(remove);
+        list.append(el("p", null, a.text), row);
+      });
       const used = r.uses.map((id) => byId[id]).filter(Boolean);
       if (!used.length && !r.why) return;
       const p = el("p", "basis");
@@ -67,6 +111,8 @@
       if (r.why) p.append(document.createTextNode(/[.!?]$/.test(r.why) ? r.why : r.why + "."));
       basisEl.append(p);
     });
+    $("added").hidden = !list.children.length;
+    if ($("added").hidden && view.reports.length) basisEl.append(el("p", "basis", "No recommendation added."));
   }
 
   function renderView() {
@@ -99,12 +145,13 @@
     renderView();
   }
   /* Every report remembers the text it was written from. Once that text changes, it must not pass for the current one. */
-  const textOf = (n) => JSON.stringify(TEXT.map((k) => n[k]).concat(n.language, n.style, n.normals, n.template));
+  // Keep the old signature for the default so older saved views still match.
+  const textOf = (n) => JSON.stringify(TEXT.map((k) => n[k]).concat(n.language, n.style, n.normals, n.template, n.recommendations === false ? [false] : []));
   let requestFrom = "";
   const isStale = () => !!view.from && view.from !== textOf(readForm());
   function renderStale() {
     const old = isStale(), box = $("stale");
-    $("copy").disabled = old || !!ctl || !view.reports.length || view.mode === "writing" || !!view.incomplete || !!recording;
+    $("copy").disabled = old || !!ctl || !view.reports.length || view.mode === "writing" || !!view.incomplete || dictState !== "idle";
     $("answer").disabled = !!ctl || old;
     box.hidden = !old;
     box.textContent = !old ? "" : view.mode === "questions" ? "The input changed after these questions were asked. Press Write report to start again." : "This report was written from different input. Press Write report to update it.";
@@ -113,10 +160,15 @@
 
   /* ---------- form and draft ---------- */
   const KEY = "rrw-draft-v1";
-  function readForm() { const n = {}; TEXT.forEach((k) => { n[k] = F[k].value.trim(); }); return Object.assign(n, { style: F.style.value, normals: F.normals.checked, language: F.language.value, template: matcher ? F.template.value : F.template.dataset.want || "" }); }
+  function readForm() {
+    const n = {}; TEXT.forEach((k) => { n[k] = F[k].value.trim(); });
+    return Object.assign(n, { style: F.style.value, normals: F.normals.checked, language: F.language.value, spoken: F.spoken.value,
+      recommendations: F.recommendations.checked, template: matcher ? F.template.value : F.template.dataset.want || "" });
+  }
   function fillForm(v) {
     TEXT.forEach((k) => { F[k].value = v[k] || ""; });
     F.style.value = v.style || "standard"; F.normals.checked = !!v.normals; F.language.value = v.language || "en";
+    F.spoken.value = v.spoken === "en" ? "en" : "fr"; F.recommendations.checked = v.recommendations !== false;
     F.template.dataset.want = v.template || ""; F.template.value = byId[v.template] ? v.template : "";
     $("more").open = ["exam", "indication", "comparison", "technique", "impression"].some((k) => v[k]);
     showClosest();
@@ -230,17 +282,18 @@
       show({ mode: "writing", language: n.language, from: requestFrom }); setStatus(list.length ? "Writing the report…" : "Writing without a template…");
       let due = false, latest = "";
       const draw = () => { due = false; if (ctl !== mine || mine.signal.aborted || view.mode !== "writing" || isStale()) return; const p = R.parse(latest); if (p.reports.length) { view.reports = p.reports; renderView(); } };
-      const res = await orStop(s(R.buildPrompt(n, list, { locked, qa }), { signal: mine.signal, onText: ({ text }) => { latest = text; if (!due) { due = true; requestAnimationFrame(draw); } } }), mine.signal);
+      const prompt = R.buildPrompt(rules.length ? n : Object.assign({}, n, { recommendations: false }), list, { locked, qa, rules });
+      const res = await orStop(s(prompt, { signal: mine.signal, onText: ({ text }) => { latest = text; if (!due) { due = true; requestAnimationFrame(draw); } } }), mine.signal);
       if (mine.signal.aborted || isStale()) throw { code: "cancelled" };
       const out = R.parse(res.text);
       if (out.reports.length) {
         const said = [n.exam, n.indication, n.comparison, n.technique, n.findings, n.impression].concat((qa || []).map((q) => q.a)).join("\n");
-        const flags = []; out.reports.forEach((r) => flags.push(...R.audit(r, said), ...r.check));
-        out.questions.forEach((q) => flags.push("Claude asks: " + q));
+        const other = out.questions.map((q) => "Claude asks: " + q);
+        if (n.recommendations && !rules.length) other.push("Follow-up guidance didn't load. Check recommendations yourself.");
         const incomplete = res.truncated || out.incomplete || out.reports.some((r) => !r.findings.length && !r.impression.length) ||
           (!out.done && !out.reports[out.reports.length - 1].impression.length);
-        if (incomplete) flags.unshift("The report was cut off before the end. Press Write report again.");
-        show({ mode: "claude", incomplete, from: textOf(n), reports: out.reports, language: n.language, flags: [...new Set(flags)] });
+        if (incomplete) other.unshift("The report was cut off before the end. Press Write report again.");
+        show({ mode: "claude", incomplete, from: textOf(n), reports: out.reports, language: n.language, said, other, flags: reportFlags(out.reports, said, other) });
         setStatus(incomplete ? "Incomplete report." : "Done. Read it through before you sign.", incomplete);
       } else if (out.questions.length) {
         show({ mode: "questions", from: textOf(n), language: n.language, asked: qa || [], questions: out.questions.slice(0, 3).map((q) => ({ q, a: "" })) });
@@ -265,8 +318,9 @@
     $("go").disabled = true;
     const stopped = endDictation();
     recording = null;
-    partial.textContent = "";
-    const n = example ? EXAMPLE_INPUT : { style: F.style.value, normals: F.normals.checked, language: F.language.value };
+    microphones.forEach((m) => { m.partial.textContent = ""; });
+    const n = Object.assign({ spoken: F.spoken.value, recommendations: F.recommendations.checked },
+      example ? EXAMPLE_INPUT : { style: F.style.value, normals: F.normals.checked, language: F.language.value });
     fillForm(n); saveDraft();
     show(example ? { mode: "example", from: textOf(readForm()), reports: [EXAMPLE_REPORT], language: "en" } : {});
     setStatus("");
@@ -296,9 +350,39 @@
   });
 
   /* ---------- dictation ---------- */
-  const mic = $("mic"), partial = $("partial");
-  let dict = null, dictState = "idle", target = F.findings, recording = null, stopping = null, finish = null;
-  TEXT.forEach((k) => F[k].addEventListener("focus", () => { target = F[k]; }));
+  const microphones = [
+    { button: $("mic"), label: $("mic-label"), field: F.findings, partial: $("partial") },
+    { button: $("mic-impression"), label: $("mic-impression-label"), field: F.impression, partial: $("partial-impression") }
+  ];
+  const MIC_ERRORS = {
+    not_granted: "Allow microphone access in this page's Permissions menu, then press Dictate again.",
+    dismissed: "The microphone request was dismissed. Press Dictate to try again.",
+    unavailable: "Dictation is unavailable. Try another spoken language or Windows+H.",
+    rate_limited: "Too many dictation requests. Wait a moment and try again.",
+    upstream_error: "The dictation connection dropped. Check the last words and try again.",
+    time_limit: "Dictation reached its time limit. Press Dictate to continue.",
+    hidden: "Dictation stopped when the page was hidden. Press Dictate to continue.",
+    no_gesture: "Press Dictate again to start the microphone."
+  };
+  let dict = null, dictState = "idle", recording = null, stopping = null, finish = null, startAttempt = 0;
+  let loading = !!window.claude && typeof window.claude.use === "function";
+  function micState({ state, reason }) {
+    dictState = state;
+    microphones.forEach((m) => {
+      const active = state !== "idle" && recording === m;
+      m.button.setAttribute("aria-pressed", String(active));
+      m.label.textContent = !active ? "Dictate" : state === "starting" ? "Starting…" : state === "finishing" ? "Finishing…" : "Stop";
+    });
+    if (state === "idle") {
+      const mic = recording;
+      if (recording) recording.partial.textContent = "";
+      recording = null;
+      const normal = !reason || reason === "stopped" || reason === "viewer_stopped";
+      if (finish) finish(normal);
+      if (!normal) setStatus(MIC_ERRORS[reason] || "Dictation stopped. Check the last words and try again.", true, mic);
+    }
+    renderStale();
+  }
   /* Stops the microphone and waits for the last words, at most 5 seconds. */
   function endDictation() {
     if (!dict || dictState === "idle") return Promise.resolve(true);
@@ -313,44 +397,38 @@
     }
     return stopping;
   }
-  if (window.claude && typeof window.claude.use === "function") {
+  if (loading) {
     Promise.resolve().then(() => window.claude.use("dictation")).then((d) => {
       if (!d) return;
-      dict = d; mic.hidden = false;
-      d.onPartial(({ text }) => { if (recording) partial.textContent = text; });
+      d.onPartial(({ text }) => { if (recording) recording.partial.textContent = text; });
       d.onFinal(({ text }) => {
         if (!recording) return;
-        const space = recording.value && !/\s$/.test(recording.value) && !/^[\s.,;:!?]/.test(text);
-        recording.value += recording.value ? (space ? " " : "") + text : text.trimStart();
-        partial.textContent = ""; changed();
+        const field = recording.field;
+        const space = field.value && !/\s$/.test(field.value) && !/^[\s.,;:!?]/.test(text);
+        field.value += field.value ? (space ? " " : "") + text : text.trimStart();
+        recording.partial.textContent = ""; changed();
       });
-      d.onState(({ state, reason }) => {
-        dictState = state;
-        mic.setAttribute("aria-pressed", state !== "idle" ? "true" : "false");
-        $("mic-label").textContent = state === "listening" ? "Stop" : state === "starting" ? "Starting…" : state === "finishing" ? "Finishing…" : "Dictate";
-        if (state === "idle") {
-          recording = null;
-          if (finish) finish(!reason || reason === "stopped");
-          partial.textContent = "";
-          if (reason === "not_granted" || reason === "unavailable") mic.hidden = true;
-          else if (reason === "rate_limited" || reason === "upstream_error") setStatus("Dictation stopped. Try the mic again in a moment.", true);
-        }
-        renderStale();
-      });
-    }).catch(() => {});
+      d.onState(micState);
+      dict = d;
+    }).catch(() => {}).finally(() => { loading = false; });
   }
-  mic.addEventListener("mousedown", (e) => e.preventDefault()); // keep focus on the field being dictated into
-  mic.addEventListener("click", async () => {
-    if (!dict || resetting) return;
+  microphones.forEach((m) => m.button.addEventListener("click", async () => {
+    if (resetting) return;
     if (dictState !== "idle") { endDictation(); return; }
-    if (ctl) return;
-    recording = target; dictState = "starting"; renderStale();
-    try { await dict.start(); }
-    catch (e) {
-      recording = null; dictState = "idle"; renderStale();
-      if (e && e.code === "not_granted") mic.hidden = true;
+    if (ctl || stopping) return;
+    m.field.focus();
+    if (!dict) {
+      setStatus(loading ? "Dictation is still loading. Try again in a moment." :
+        "Open this page in Chrome or Edge or the main window of the Claude desktop app, or press Windows+H to use Windows voice typing in this box.", false, m);
+      return;
     }
-  });
+    const attempt = ++startAttempt;
+    setStatus(""); recording = m; micState({ state: "starting" });
+    try { await dict.start({ language: F.spoken.value }); }
+    catch (e) {
+      if (attempt === startAttempt && recording === m) micState({ state: "idle", reason: e && (e.code || e.reason) || "unavailable" });
+    }
+  }));
 
   /* ---------- library ---------- */
   const PAGE = 25; let shown = PAGE, found = [];
@@ -392,8 +470,15 @@
 
   function loadLibrary() {
     const get = (f) => fetch("data/" + f).then((r) => { if (!r.ok) throw new Error(f); return r.json(); });
-    return Promise.all([get("templates.json"), get("concepts.json"), get("sources.json")]).then(([t, c, s]) => {
+    return Promise.all([get("templates.json"), get("concepts.json"), get("sources.json"), get("recommendations.json").catch(() => [])]).then(([t, c, s, g]) => {
       templates = t; s.forEach((x) => { sources[x.k] = x; });
+      rules = g;
+      $("rule-list").replaceChildren(...rules.map((rule) => {
+        const item = el("div", "tpl tpl-body");
+        item.append(el("b", null, rule.t), el("p", null, rule.r), ruleLinks(rule));
+        return item;
+      }));
+      if (!rules.length) $("rule-list").textContent = "Follow-up guidance didn't load. Reload the page to try again.";
       t.forEach((x) => { byId[x.id] = x; x.find = fold([x.en, x.fr, MODALITY[x.m], x.scale, x.s.map((y) => y[0]).join(" ")].join(" ")); });
       matcher = M.createMatcher(t, c);
       Object.keys(MODALITY).forEach((m) => {
@@ -407,7 +492,10 @@
       const n = (lv) => t.filter((x) => x.lv === lv).length;
       $("lib-intro").textContent = n(1) + " are adapted from RSNA templates and " + n(2) + " were written with a published reporting standard as the guide. For the other " + n(3) + " no ready-made template was found, so they are standard checklists written for this tool.";
       renderLibrary(); showClosest(); renderBasis();
-    }).catch(() => { $("lib-intro").textContent = "The templates didn't load. Reports can still be written, using the usual order for each exam. Reload the page to try again."; });
+    }).catch(() => {
+      $("lib-intro").textContent = "The templates didn't load. Reports can still be written, using the usual order for each exam. Reload the page to try again.";
+      if (!rules.length) $("rule-list").textContent = "Follow-up guidance didn't load. Reload the page to try again.";
+    });
   }
 
   /* ---------- first view ---------- */

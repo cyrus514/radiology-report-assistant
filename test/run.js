@@ -7,6 +7,7 @@ require("../matcher.js");
 require("../report.js");
 const runTests = require("./tests.js");
 const { total, fails } = runTests({
+  recommendations: json("data/recommendations.json"),
   templates: json("data/templates.json"), concepts: json("data/concepts.json"), sources: json("data/sources.json"), cases: json("test/cases.json"),
   M: globalThis.RRWMatcher, R: globalThis.RRWReport, T: globalThis.RRWText
 });

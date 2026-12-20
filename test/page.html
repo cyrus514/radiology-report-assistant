@@ -27,7 +27,7 @@ async function open(script, extra) {
   const store = new Map();
   window.testStorage = { getItem: (key) => store.get(key) || null, setItem: (key, value) => store.set(key, value) };
   if (x.draft) testStorage.setItem("rrw-draft-v1", JSON.stringify(x.draft));
-  const html = await (await fetch("../index.html")).text();
+  const html = (await (await fetch("../index.html")).text()).replace(/<link [^>]*>/g, "");
   const calls = [];
   const sample = async (prompt, opts) => {
     calls.push({ prompt, opts });
@@ -40,6 +40,7 @@ async function open(script, extra) {
     return { text, truncated: false };
   };
   window.stubClaude = script ? { use: (name) => x.hang ? new Promise(() => {}) : Promise.resolve(name === "sample" ? sample : name === "dictation" ? x.dictation || null : null) } : undefined;
+  if (x.saved) window.stubClaude.hot = { data: x.saved };
   const d = frame.contentDocument; d.open();
   d.write(html.replace("<head>", "<head><base href=\"" + new URL("../", location.href) + "\"><script>Object.defineProperty(window, 'localStorage', { value: parent.testStorage }); window.claude = parent.stubClaude<\/script>"));
   d.close();
@@ -270,6 +271,95 @@ async function open(script, extra) {
   p = await open(async () => REPORT, { dictation: slow });
   p.type("MRI knee."); p.$("mic").click(); p.$("clear").click(); p.type("CT new dictation."); await wait(180);
   check("typing during a pending Clear is kept", p.$("findings").value === "CT new dictation.");
+
+  p = await open(async () => REPORT, { draft: { findings: "MRI knee." } });
+  check("old drafts start with French speech and recommendations on", p.$("spoken").value === "fr" && p.$("recommendations").checked);
+  check("Dictate stays visible without the service", !p.$("mic").hidden && !p.$("mic-impression").hidden);
+  p.$("mic").click();
+  check("explains voice typing and focuses the box", /Chrome.*Edge.*main window.*Windows\+H/.test(p.$("status").textContent) && frame.contentDocument.activeElement === p.$("findings"));
+  p.$("more").open = true; p.$("mic-impression").click();
+  check("fallback in the conclusion", frame.contentDocument.activeElement === p.$("impression"));
+  const oldView = { mode: "claude", reports: [{ findings: [], impression: ["Tear."], uses: [] }],
+    from: JSON.stringify(["", "", "", "", "MRI knee.", "", "en", "standard", false, ""]) };
+  p = await open(async () => REPORT, { saved: { form: { findings: "MRI knee." }, view: oldView } });
+  check("older saved report stays usable", p.$("report").textContent.includes("Tear.") && !p.$("copy").disabled && p.$("added").hidden);
+  p.type("MRI ankle.");
+  check("older saved report still checks for edits", p.$("copy").disabled);
+  p = await open(async () => REPORT, { hang: true });
+  p.$("mic").click();
+  check("still loading", /loading/.test(p.$("status").textContent));
+
+  const languages = [];
+  const speech = {
+    onPartial(f) { speech.partial = f; }, onFinal(f) { speech.final = f; }, onState(f) { speech.state = f; },
+    start({ language }) { languages.push(language); speech.state({ state: "listening" }); },
+    stop() { speech.state({ state: "idle", reason: "viewer_stopped" }); }
+  };
+  p = await open(async () => REPORT, { dictation: speech });
+  const input = (id) => p.$(id).dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true }));
+  p.$("more").open = true; p.$("impression").focus(); p.$("mic").click();
+  check("starts immediately in French and blocks copying", languages.join() === "fr" && p.$("copy").disabled);
+  speech.partial({ text: "words" });
+  check("partial under findings", p.$("partial").textContent === "words" && !p.$("partial-impression").textContent);
+  p.$("mic-impression").click(); await wait(30);
+  check("other button only stops", languages.length === 1 && !p.$("copy").disabled && !p.$("partial").textContent);
+  p.$("spoken").value = "en"; input("spoken");
+  check("speech choice leaves report fresh", !p.$("copy").disabled && p.$("stale").hidden);
+  p.$("clear").click(); await wait(30);
+  check("Clear keeps and saves speech choice", p.$("spoken").value === "en" && JSON.parse(testStorage.getItem("rrw-draft-v1")).spoken === "en");
+  p.$("more").open = true; p.$("mic-impression").click();
+  check("English passed on second button", languages.join() === "fr,en");
+  speech.partial({ text: "Tear" });
+  check("partial under conclusion", p.$("partial-impression").textContent === "Tear" && !p.$("partial").textContent);
+  p.$("findings").focus(); speech.final({ text: "Tear." });
+  check("final stays with conclusion", p.$("impression").value === "Tear." && !p.$("findings").value && !p.$("partial-impression").textContent);
+  speech.state({ state: "idle", reason: "not_granted" });
+  check("permission failure keeps button", !p.$("mic-impression").hidden && /Permissions/.test(p.$("status").textContent));
+  speech.start = () => Promise.reject({ code: "unavailable" });
+  p.$("mic").click(); await wait(20);
+  check("rejected start suggests language", !p.$("mic").hidden && /language/.test(p.$("status").textContent));
+  for (const [code, message] of [["dismissed", /dismissed/], ["rate_limited", /Too many/], ["upstream_error", /connection/],
+    ["time_limit", /time limit/], ["hidden", /hidden/], ["no_gesture", /Press Dictate/]]) {
+    speech.start = () => Promise.reject({ code });
+    p.$("mic-impression").click(); await wait(20);
+    check("dictation error " + code, !p.$("mic-impression").hidden && message.test(p.$("status").textContent));
+  }
+
+  const sentence = "No further imaging follow-up is required.";
+  const reply = "@@REPORT\n@@TITLE Ultrasound\n@@FINDINGS\nGallbladder: 3 mm polyp.\n@@IMPRESSION\n- Gallbladder polyp. " + sentence +
+    "\n- Urgent surgical consultation is recommended.\n@@ADDED\n- gallbladder-polyp | " + sentence + "\n- practice | Urgent surgical consultation is recommended.\n@@END";
+  p = await open(async () => reply);
+  check("guidance library is collapsed and includes summaries", !p.$("rules").open && /from a summary of the guideline/.test(p.$("rule-list").textContent) && !!p.$("rule-list").querySelector("a"));
+  p.type("Abdominal ultrasound. 3 mm gallbladder micropolyp."); p.$("go").click();
+  await until(() => !p.$("go").disabled, "finished with two additions");
+  check("sends guidance by default", p.calls.at(-1).prompt.includes("gallbladder-polyp |"));
+  check("review box links the rule and labels practice", !p.$("added").hidden && /usual practice/.test(p.$("added").textContent) && /car\.ca/.test(p.$("added").querySelector("a").href));
+  check("both marked in impression", p.$("report").querySelectorAll(".added").length === 2 && p.$("flags").hidden, p.$("flag-list").textContent);
+  let copied;
+  Object.defineProperty(frame.contentWindow.navigator, "clipboard", { configurable: true, value: { writeText: async (s) => { copied = s; } } });
+  p.$("copy").click();
+  check("plain copy includes the sentence once", copied.split(sentence).length === 2 && !/CAR|practice|added|gallbladder-polyp|<span/.test(copied));
+  p.$("added").querySelectorAll("button")[1].click();
+  check("Remove drops empty list item", !p.$("report").querySelector("ol") && !/surgical/.test(p.$("report").textContent));
+  p.$("added").querySelector("button").click(); p.$("copy").click();
+  check("Remove keeps finding and updates copy", copied.endsWith("Gallbladder polyp.") && !copied.includes(sentence) && p.$("added").hidden && /No recommendation added\./.test(p.$("basis").textContent));
+  p.$("recommendations").click();
+  check("recommendation choice makes report stale", !p.$("stale").hidden && p.$("copy").disabled);
+  frame.contentWindow.dispatchEvent(new frame.contentWindow.Event("pagehide"));
+  const draft = JSON.parse(testStorage.getItem("rrw-draft-v1"));
+  p = await open(async () => REPORT, { draft });
+  check("off is saved and restored", draft.recommendations === false && !p.$("recommendations").checked);
+  p.$("go").click(); await until(() => !p.$("go").disabled, "finished with option off");
+  check("off skips guidance", !/FOLLOW-UP GUIDANCE|@@ADDED/.test(p.calls.at(-1).prompt));
+  const interval = "Repeat chest radiograph in 11 weeks to confirm resolution.";
+  p = await open(async () => "@@REPORT\n@@TITLE Chest radiograph\n@@FINDINGS\nLungs: Pneumonia.\n@@IMPRESSION\n- Pneumonia. " +
+    interval + "\n@@ADDED\npneumonia | " + interval + "\n@@CHECK\n- Verify wording.\n@@END");
+  p.type("Chest X-ray. Pneumonia. Smoker."); p.$("go").click();
+  await until(() => !p.$("go").disabled, "received a recommendation with an unsupported interval");
+  check("summary identified with source", /from a summary of the guideline/.test(p.$("added-list").textContent) && !!p.$("added-list").querySelector("a"));
+  check("unsupported interval flagged", /11/.test(p.$("flag-list").textContent));
+  p.$("added-list").querySelector("button").click();
+  check("Remove clears only the related warning", p.$("flag-list").textContent === "Verify wording." && !p.$("report").textContent.includes(interval));
   frame.contentWindow.document.documentElement.scrollTop = 0;
   check("no sideways scrolling", frame.contentDocument.documentElement.scrollWidth <= frame.contentDocument.documentElement.clientWidth);
 })().catch((e) => check("ran to the end", false, e.message || JSON.stringify(e))).then(() => {

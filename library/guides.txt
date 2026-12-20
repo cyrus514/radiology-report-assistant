@@ -112,3 +112,27 @@ strads|ACR: Soft Tissue-RADS|https://www.acr.org/Clinical-Resources/Clinical-Too
 svs|SVS: aortic reporting standards|https://vascular.org/node/181
 thyroid-nm|EANM: thyroid scintigraphy|https://link.springer.com/10.1007/s00259-019-04472-8
 vq|ACR: lung scintigraphy|https://gravitas.acr.org/PPTS/GetDocumentView?docId=20
+fleischner|Fleischner Society 2017, pulmonary nodules|https://pubmed.ncbi.nlm.nih.gov/28240562/
+car-gb|CAR 2025, gallbladder polyps (endorses SRU 2022)|https://car.ca/wp-content/uploads/2025/07/CAR-Recommendations-for-the-Management-of-Incidentally-Detected-Gallbladder-Polyps_2025.pdf
+acr-adrenal|ACR 2017, adrenal masses|https://doi.org/10.1016/j.jacr.2017.05.001
+car-renal|CAR 2019, incidental renal masses|https://car.ca/wp-content/uploads/2025/05/CAR-Recommendations-for-the-Management-of-the-Incidental-Renal-Mass-in-Adults_2019.pdf
+acr-cyst|ACR 2017, pancreatic cysts|https://pubmed.ncbi.nlm.nih.gov/28533111/
+car-spleen|CAR 2025, spleen and lymph nodes|https://car.ca/wp-content/uploads/2025/07/CAR-Recommendations-for-the-Management-of-Incidental-Findings-of-the-Spleen-and-Nodes-in-Adults_2025.pdf
+car-msk|CAR 2023, incidental musculoskeletal findings|https://car.ca/wp-content/uploads/2026/03/Incidental-MSK-Findings_2023_withAtlas.pdf
+bone-rads|Bone-RADS|https://pmc.ncbi.nlm.nih.gov/articles/PMC9283187/
+acr-thyroid|ACR 2015, incidental thyroid nodules|https://pubmed.ncbi.nlm.nih.gov/25456025/
+tirads|ACR TI-RADS|https://pubmed.ncbi.nlm.nih.gov/28372962/
+orads|O-RADS US v2022|https://welldiagnostics.ca/o-rads/
+acr-liver|ACR 2017, incidental liver lesions|https://pubmed.ncbi.nlm.nih.gov/28927870/
+sogc|SOGC 2024, asymptomatic endometrial thickening after menopause|https://pubmed.ncbi.nlm.nih.gov/38901794/
+svs-aaa|SVS 2018, abdominal aortic aneurysm|https://pubmed.ncbi.nlm.nih.gov/29268916/
+acc-aorta|ACC/AHA 2022, aortic disease|https://pmc.ncbi.nlm.nih.gov/articles/PMC9860464
+coronary|Incidental coronary calcification on chest CT|https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7774698/
+fragility|Vertebral fragility fractures|https://link.springer.com/article/10.1007/s00223-024-01196-2
+brain-aneurysm|Unruptured intracranial aneurysms|https://pmc.ncbi.nlm.nih.gov/articles/PMC9446328/
+acr-pituitary|ACR 2018, incidental pituitary findings|https://pubmed.ncbi.nlm.nih.gov/29735244/
+esur-micro|ESUR, testicular microlithiasis|https://link.springer.com/doi/10.1007/s00330-014-3437-x
+aga|AGA, diverticulitis|https://pubmed.ncbi.nlm.nih.gov/33279517/
+bile-duct|Incidental common bile duct dilatation|https://www.ccjm.org/content/89/6/315
+tegmen|Pneumocephalus of otologic origin|https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6556272/
+pneumonia|Chest radiography after pneumonia|https://pmc.ncbi.nlm.nih.gov/articles/PMC10959314
