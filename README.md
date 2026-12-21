@@ -1,78 +1,150 @@
-# Radiology Report Writer
+<p align="center">
+  <img src="docs/images/hero.png" alt="Radiology Report Assistant. Drawing of a radiologist with a headset at a desk, seen from behind, with a shoulder scan on one screen and the assistant beside a dictation app on the other." width="100%">
+</p>
 
-Dictate in French or English and review a draft report before copying it. In a Claude artifact the page can use Claude for speech recognition and writing. Without Claude, it formats typed or pasted text and expands some abbreviations. It can't translate, write a conclusion or check recommendations in that mode.
+<h1 align="center">Radiology Report Assistant</h1>
 
-Leave out patient identifiers. Claude receives speech when you use its microphone, and the dictation, current report and feedback when you ask it to write or update. The page saves form text and choices in browser storage when available. It also saves writing preferences learned from feedback. **Clear** cancels writing, clears the text and resets the template. It keeps both languages, wording, learned preferences and the choices about normal statements and recommendations. Never put patient information in this repository.
+<p align="center">
+  Speak your findings in French or English. Claude turns them into a formal report in the right order,<br>
+  with a short conclusion. You check it, correct it by voice and sign.
+</p>
 
-## Dictating
+<p align="center">
+  <a href="https://github.com/cyrus514/radiology-report-assistant/actions/workflows/checks.yml"><img src="https://github.com/cyrus514/radiology-report-assistant/actions/workflows/checks.yml/badge.svg?branch=main" alt="Status of the automatic checks"></a>
+  <img src="https://img.shields.io/badge/templates-463-0a6a7e" alt="463 templates">
+  <img src="https://img.shields.io/badge/languages-French%20%7C%20English-0a6a7e" alt="French and English">
+  <img src="https://img.shields.io/badge/side%20window-Windows-0a6a7e" alt="Side window for Windows">
+</p>
 
-1. Clear the example or previous draft. Choose the spoken language (French by default) separately from the report language (English by default).
-2. Every text box has a **Dictate** button. Press it, speak, and press it again to stop. Pressing the one of another box moves on to that box. While a report is being written, dictation waits.
-   - Claude's dictation works in Chrome, Edge and the main Claude window, not in a pop-out window. There, press Windows+H on Windows, type or paste.
-   - In the installed side window the button opens Windows voice typing. It listens in the language of your Windows keyboard. Windows+Space changes it, if the other language is installed in Windows. Microsoft processes the speech.
-3. Check the transcript. The main box needs text even if you use the separate fields. **Write report** waits for the last words. If it can't confirm dictation has ended, check the text and try again.
+<p align="center">
+  <a href="#see-it-work"><b>See it work</b></a> ·
+  <a href="#what-it-does"><b>What it does</b></a> ·
+  <a href="docs/setup.md"><b>Set it up</b></a> ·
+  <a href="#how-it-works"><b>How it works</b></a> ·
+  <a href="#privacy-and-limits"><b>Privacy and limits</b></a>
+</p>
 
-## As a side window on Windows
+<p align="center">
+  <a href="https://buymeacoffee.com/cyrus_514"><img src="docs/images/coffee.png" alt="Buy me a coffee" width="200"></a>
+</p>
 
-In the Claude desktop app for Windows, **Install as app** turns the page into a window that stays beside the program you dictate in. Claude asks you to allow it, again after each update. Without access you can still use **All options** and **Copy report**.
+## See it work
 
-1. Say, type or choose the program, for example MediFilm. MediFilm's report box is known. For other programs, click in the box where your dictation appears and confirm the outlined one. The choice is remembered.
-2. Dictate as usual. About four seconds after you stop, the window asks whether to make the report, in which language, and whether to check recommendations. Ctrl+Shift+F9 does the same as **Make report**.
-3. Read the report. Answer or give feedback in the same box as on the page. **All options** shows everything else.
-4. Check that the right exam is open. **Put in** replaces the dictated text in the program. **Undo** gives it back while the box still holds the report. The window never signs, saves or closes an exam.
+The assistant sits beside the program you already dictate in. It waits for you to finish, writes the report and puts it back when you say so.
 
-| The program has | Dictation is noticed | The report goes in |
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/demo-still.png">
+  <img src="docs/images/demo.png" alt="A 33-second recording. A shoulder MRI is dictated in French, one press makes an English report, spoken feedback shortens the conclusion to two points, and one press puts the report back in the dictation app." width="100%">
+</picture>
+
+<img src="docs/images/people.png" alt="Three drawings. A radiologist speaks findings in French. A hand points at the finished English report. The radiologist asks for two points at most in the conclusion." width="100%">
+
+> Every exam shown here is made up. The screens are the real app, with a stand-in for the dictation program and reports prepared in advance. The people are drawings.
+
+## What it does
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/dictate.png" alt="The dictation box while listening, with the last words shown below it.">
+      <h3>Speak into any box</h3>
+      Every text box has a <b>Dictate</b> button. Your words appear as you say them, and the closest template is found while you talk.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/languages.png" alt="The same knee MRI report in French and in English.">
+      <h3>French in, English out</h3>
+      Or the other way around. The language you speak and the language of the report are separate choices.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <img src="docs/images/conclusion.png" alt="A shoulder MRI report with its three-bullet impression enlarged.">
+      <h3>A conclusion you read in one look</h3>
+      Usually one to three short bullets with what matters, not a second copy of the findings. The page warns you when it gets long.
+    </td>
+    <td valign="top">
+      <img src="docs/images/check.png" alt="The words tendon scapulaire lead to a note that they were read as the subscapularis.">
+      <h3>It thinks before it asks</h3>
+      Unclear words are worked out from the rest of the dictation and listed under <b>Check before signing</b>. It asks two questions at most, and you can ignore them.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <img src="docs/images/advice.png" alt="An added sentence recommending osteoporosis assessment, underlined in the report, with its source and a Remove button.">
+      <h3>Recommendations, only when needed</h3>
+      It compares your advice with matching follow-up rules and may add up to two short sentences. Additions are listed with their basis and a <b>Remove</b> button.
+    </td>
+    <td valign="top">
+      <img src="docs/images/feedback.png" alt="The feedback box asks for two points at most, and the preference is saved below it.">
+      <h3>Tell it what to change</h3>
+      Answer, correct or complain in one box, by voice if you like. Lasting preferences are remembered for your next reports, and you can remove any of them.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <img src="docs/images/library.png" alt="The template library after a search for knee.">
+      <h3>463 templates to build on</h3>
+      X-ray, CT, MRI, ultrasound, mammography, fluoroscopy, nuclear medicine, bone density and procedures. If none fits exactly, it combines the closest ones.
+    </td>
+    <td valign="top">
+      <img src="docs/images/dark.png" alt="The whole page in dark colours.">
+      <h3>Easy on the eyes in a dark room</h3>
+      The page follows your computer's light or dark setting.
+    </td>
+  </tr>
+</table>
+
+### Two ways to use it
+
+| | On the page | Beside your dictation app |
 | --- | --- | --- |
-| an ordinary Windows text box, as in MediFilm | by itself | with **Put in** |
-| a text field that Windows accessibility can read and fill, as in many web pages | by itself | with **Put in** |
-| anything else, such as Word documents and Remote Desktop | when you copy it | when you paste it |
+| **Works in** | a browser or the Claude app | Windows, installed from the Claude desktop app |
+| **You dictate** | in the page | in your usual program |
+| **The report goes back** | with **Copy report** | with **Put in**, or by copy and paste |
 
-Before writing, the helper checks that the same box still holds exactly the text the report came from. If another exam is open or the text changed, it writes nothing. It can't recognise the patient, only the box and its text. If it can't confirm a change, look in the program. **Original dictation for this draft** keeps your words. It never reads password boxes. Health card, telephone and file numbers and birth dates in usual formats are taken out before the text goes to Claude, but some can be missed. **Names are not recognised.** The dictated text isn't saved by the app. The choice of program and box is.
+<img src="docs/images/page.png" alt="The page, with the dictation on the left and the finished report on the right." width="100%">
 
-The helper is a PowerShell script that the app copies to `.radiology-report-writer` in your user folder. It runs only while the window is open and has no network code. Test it with an invented exam in your own program before using it for real ones.
+## Set it up
+
+You need a Claude account. For the side window you also need Windows and the Claude desktop app.
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><img src="docs/images/setup-install.png" alt="The Install as app button at the top of the page."><br><b>1. Install</b><br>Open the page in the Claude desktop app and press <b>Install as app</b>.</td>
+    <td width="33%" valign="top"><img src="docs/images/setup-choose.png" alt="A list of open programs."><br><b>2. Choose your app</b><br>Say, type or click the program you dictate in.</td>
+    <td width="33%" valign="top"><img src="docs/images/setup-ask.png" alt="A card that says the dictation is ready, with a Make report button."><br><b>3. Dictate</b><br>Pause for about four seconds, then press <b>Make report</b>.</td>
+  </tr>
+</table>
+
+### [Open the full setup guide, with a picture for each step →](docs/setup.md)
+
+It starts with getting your own copy of the page, and ends with a safe first test.
 
 ## How it works
 
-- The page matches templates locally. You can choose one. If nothing matches, it can ask Claude to pick up to four from the list of titles. The writing request includes up to six templates. Claude can combine them, or use the usual order if none is available.
-- Claude is asked to interpret the dictation in context and always write the report. It leaves out a detail it can't settle and may ask up to two questions beside the report. They are optional. Without an answer, the report stays as it is. If nothing can be written, the question comes alone.
-- The conclusion is a synthesis in one to five short bullets, not a second copy of the findings. The page warns when it is long.
-- Type or dictate in **Tell Claude what to change** to answer, correct a fact or give feedback, then press **Update report**. If the feedback is a lasting writing preference, the page saves it in this browser and sends it with later reports. It refuses to save measurements and sides, but check the list under **Learned from your feedback**, where you can remove any entry.
-- Normal statements for structures you didn't mention are off by default. Turn them on and each one is listed for you to check.
-- Claude is asked to keep dictated facts and advice. By default it compares advice with up to 12 matching rules and flags clear differences. It may add up to two important recommendations per report, one short sentence each, without citations. Turn the option off to skip guidance and additions.
-- The page checks for possible changes to numbers, sides and advice. It underlines declared additions it can match to whole sentences. Review their basis or use **Remove** above the report. If more than two are marked in one report, remove the excess or rewrite before copying. **Copy report** includes the remaining sentences as plain text and leaves out checks and source links. Rewrite after changing the dictation or report settings.
-- Word matching can retrieve unrelated rules or miss relevant ones. Checks can miss errors and flag correct wording. Review every fact and recommendation before signing.
+<img src="docs/images/how.png" alt="Five steps: your words, matching with templates and rules, Claude writes, checks, you decide." width="100%">
 
-Open **Follow-up guidance** below the templates to read the rules. The first lines of `library/recommendations.txt` and `library/guides.txt` explain how to edit them. See [NOTICE.md](NOTICE.md) for sources and limits.
+1. **Your words** are typed, spoken or picked up from the box you chose in your dictation app.
+2. **Matching** finds the closest templates and follow-up rules on your computer.
+3. **Claude writes** the report from your words, using the templates for order and headings only.
+4. **Checks** compare numbers, sides and advice with what you said, and list what to look at.
+5. **You decide.** Nothing is copied or put back until you press the button. It never signs, saves or closes an exam.
 
-## Files
+The [detailed guide](docs/details.md) explains every option, what each kind of program supports, and how to work on the code.
 
-| File | What it is |
-| --- | --- |
-| `index.html`, `app.js` | the page |
-| `text.js` | cleaning text and reading numbers, shared by the files below |
-| `matcher.js`, `report.js` | matching, the request to Claude, reading and checking the answer |
-| `side.js` | decisions for the side window: program names, when a dictation is ready, identifiers |
-| `desktop.js`, `helper.ps1` | the side window, and the Windows helper that reads and fills the chosen box |
-| `library/` | the templates, matching words, follow-up rules and sources, as text files to edit |
-| `data/` | generated from `library/` and `helper.ps1` by `build.ps1` |
-| `build.ps1`, `serve.ps1` | rebuild `data/`, and a small local server for trying the page |
-| `test/` | checks, with invented dictations only |
-| `NOTICE.md` | where the templates and rules come from |
+## Privacy and limits
 
-## Working on it
+- **Don't dictate patient names.** They can't be recognised and would be sent to Claude. In the side window, health card, telephone and file numbers and birth dates in the usual formats are taken out first, but some can be missed. The page itself doesn't remove anything.
+- **What is sent:** your dictation, the current report and your feedback go to Claude. With the **Dictate** buttons, speech goes to Claude on the page and to Microsoft in the side window.
+- **What is kept:** the page saves your draft in your browser until you clear it. The side window doesn't save dictated text.
+- **Read everything before you sign.** Checks can miss errors. Guidance can be out of date or not apply to your patient.
+- **Where it stands:** the automatic checks use invented exams, stand-in windows and prepared answers. Try it with a made-up exam in your own program before using it for real ones, and ask your clinic whether dictation may be sent to Claude.
+- It is a writing aid. It is not a medical device and doesn't read images.
 
-Run these from the repository root in Windows PowerShell with Node.js on PATH. No packages are needed.
+## Sources
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\test\build.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\test\helper.ps1
-node test/run.js
-powershell -NoProfile -ExecutionPolicy Bypass -File .\serve.ps1
-```
+The layout of 192 templates is adapted from RSNA reporting templates, and 151 were written with a published standard as the guide. The other 120 are checklists written for this tool. RSNA has not reviewed or endorsed the result. [NOTICE.md](NOTICE.md) has the attribution and the basis of the follow-up rules.
 
-The server stays open until you press Ctrl+C. Open [the page](http://localhost:8765/), [the shared checks](http://localhost:8765/test/) or [page tests with a stand-in for Claude](http://localhost:8765/test/page.html). The Node runner also checks local file names and links in both documentation files.
+## Support
 
-`test/helper.ps1` tries the helper on stand-in windows kept off the screen. With `-Focus` it also tests clicking and copying, and takes over the keyboard for about a minute. `test/fake-apps.ps1 -Demo` opens a window built like MediFilm's report box to practise with.
-
-Commit generated data with its library and helper changes. Pull requests and pushes to main run the Node, Chrome and Windows build checks and compare generated data with Git.
+If it saves you time, you can [buy me a coffee](https://buymeacoffee.com/cyrus_514). Found a problem? [Open an issue](https://github.com/cyrus514/radiology-report-assistant/issues), and never include patient information.

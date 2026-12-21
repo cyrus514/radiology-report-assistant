@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Radiology Report Assistant on a laptop</title>
+<meta name="description" content="A demonstration that plays on a drawn laptop screen. A sample shoulder MRI is dictated in French, the Radiology Report Assistant beside it writes a formal English report, takes spoken feedback and puts the report back into the dictation app. Viewers can pause, replay or jump to any of five steps.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* A dim reading room, the same in both themes: the lit laptop is the only bright thing. */
+:root { color-scheme: dark; --room: #06323c; --ink: #f2fafb; --soft: #a9cdd4; --lamp: #ffd27a; --teal: #0a6a7e; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; min-height: 100vh; background: var(--room); color: var(--ink); font: 16px/1.5 "IBM Plex Sans", system-ui, "Segoe UI", sans-serif; overflow-x: clip; }
+main { max-width: 1240px; margin: 0 auto; padding: 20px 16px 24px; display: flex; flex-direction: column; gap: 16px; }
+.words { min-height: 104px; }
+h1 { margin: 0; font: 600 clamp(1.6rem, 4vw, 2.4rem)/1.1 "IBM Plex Sans Condensed", "Arial Narrow", sans-serif; text-wrap: balance; }
+#caption { margin: 6px 0 0; color: var(--soft); max-width: 68ch; }
+
+.laptop { width: min(100%, calc((100vh - 290px) * 1.68)); min-width: min(100%, 560px); margin: 0 auto; }
+.lid { background: #0b0f12; border-radius: 2.2% / 3.4%; padding: 1.5% 1.5% 1.9%; }
+.screen { position: relative; overflow: hidden; aspect-ratio: 1280 / 760; border-radius: 4px; background: #0e5666; }
+.base { height: clamp(9px, 1.9vw, 20px); margin: 0 -4%; background: linear-gradient(#d9e0e3, #8d999e); border-radius: 0 0 40px 40px / 0 0 100% 100%; position: relative; }
+.base::before { content: ""; position: absolute; left: 43%; right: 43%; top: 0; height: 38%; background: #7c888d; border-radius: 0 0 8px 8px; }
+@media (max-width: 1340px) { .laptop { padding-inline: 3%; } }
+
+/* The desktop is drawn at 1280 x 760 and scaled, so it is always a laptop screen. */
+#desk { position: absolute; left: 0; top: 0; width: 1280px; height: 760px; transform-origin: 0 0; transition: transform 0.9s cubic-bezier(0.4, 0, 0.2, 1); color: #15202b; background: linear-gradient(155deg, #12778c, #0a4452 70%); }
+#desk.still { transition: none; }
+.win { position: absolute; background: #fff; border-radius: 9px; overflow: hidden; box-shadow: 0 14px 40px rgb(0 20 26 / 0.45); display: flex; flex-direction: column; }
+.bar { flex: none; height: 32px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 13px; background: #e8edf0; }
+.bar i { display: flex; gap: 16px; } .bar svg { width: 11px; height: 11px; stroke: #43525e; fill: none; }
+#dictation { left: 24px; top: 24px; width: 760px; height: 676px; }
+#writer { right: 24px; top: 14px; width: 448px; height: 692px; }
+#writer iframe { flex: 1; width: 100%; border: 0; display: block; background: #eceff3; }
+.exam { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; border-bottom: 1px solid #d2d9e0; font-size: 15px; }
+.exam b { font-weight: 600; }
+#mic { display: flex; align-items: center; gap: 8px; color: #586776; }
+#mic::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #aab5be; }
+#mic.on { color: #a3302a; } #mic.on::before { background: #c9382f; }
+#box { flex: 1; margin: 0; padding: 16px 18px; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font: 15.5px/1.55 "IBM Plex Mono", Consolas, monospace; }
+#box.report { font-size: 12.5px; line-height: 1.5; background: #f1fafb; }
+#box.on::after { content: ""; display: inline-block; width: 2px; height: 1.1em; margin-left: 2px; vertical-align: text-bottom; background: #15202b; }
+.tasks { position: absolute; inset: auto 0 0 0; height: 40px; background: #e8edf0; display: flex; justify-content: center; align-items: center; gap: 10px; }
+.tasks span { width: 24px; height: 24px; border-radius: 6px; background: var(--c); }
+#pointer { position: absolute; left: 0; top: 0; width: 24px; height: 24px; z-index: 5; transition: transform 0.75s cubic-bezier(0.4, 0, 0.2, 1); pointer-events: none; }
+.still #pointer { transition: none; }
+#pointer.press path { fill: var(--lamp); }
+
+.steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; border-radius: 8px; min-height: 44px; }
+button:focus-visible { outline: 3px solid var(--lamp); outline-offset: 2px; }
+.steps button { width: 100%; height: 100%; padding: 8px 12px; font-size: 14px; line-height: 1.3; text-align: left; background: #0c4551; color: var(--soft); }
+.steps button:hover { background: #10525f; }
+.steps button[aria-current] { background: var(--lamp); color: #2b1d00; font-weight: 600; }
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.foot button { padding: 0 20px; background: var(--ink); color: #06323c; font-weight: 600; }
+.foot #replay { background: #0c4551; color: var(--ink); }
+.foot p { margin: 0; flex: 1 1 300px; font-size: 14px; color: var(--soft); }
+@media (max-width: 760px) { .words { min-height: 108px; } #caption { font-size: 15px; } main { gap: 12px; } .steps { display: flex; flex-wrap: wrap; } .laptop { width: 100%; min-width: 0; } }
+@media (prefers-reduced-motion: reduce) { #desk, #pointer { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="words" aria-live="polite">
+    <h1 id="headline">Your report, written while you work</h1>
+    <p id="caption">Dictate as usual on the left. The assistant follows on the right.</p>
+  </div>
+
+  <div class="laptop">
+    <div class="lid"><div class="screen" id="screen"><div id="desk">
+      <section class="win" id="dictation" aria-label="Dictation app">
+        <div class="bar"><span>Dictation app</span><i aria-hidden="true"><svg viewBox="0 0 11 11"><path d="M1 6h9"/></svg><svg viewBox="0 0 11 11"><path d="M1 1h9v9H1z"/></svg><svg viewBox="0 0 11 11"><path d="M1 1l9 9M10 1l-9 9"/></svg></i></div>
+        <div class="exam"><b>Sample exam, no real patient</b><span id="mic">Microphone off</span></div>
+        <p id="box"></p>
+      </section>
+      <section class="win" id="writer" aria-label="Radiology Report Assistant">
+        <div class="bar"><span>Radiology Report Assistant</span><i aria-hidden="true"><svg viewBox="0 0 11 11"><path d="M1 6h9"/></svg><svg viewBox="0 0 11 11"><path d="M1 1h9v9H1z"/></svg><svg viewBox="0 0 11 11"><path d="M1 1l9 9M10 1l-9 9"/></svg></i></div>
+        <iframe id="app" title="Radiology Report Assistant, demonstration" inert></iframe>
+      </section>
+      <div class="tasks" aria-hidden="true"><span style="--c:#2f7fd6"></span><span style="--c:#0a6a7e"></span><span style="--c:#e0a53a"></span><span style="--c:#7a8893"></span></div>
+      <svg id="pointer" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2l15 11.5-6.6.9 3.9 7-3 1.6-3.8-7.100L4 20.500z" fill="#fff" stroke="#15202b" stroke-width="1.400" stroke-linejoin="round"/></svg>
+    </div></div></div>
+    <div class="base"></div>
+  </div>
+
+  <ol class="steps" id="steps"></ol>
+  <div class="foot">
+    <button type="button" id="pause">Pause</button><button type="button" id="replay">Replay</button>
+    <p>This is the real app with a made-up exam. The dictation app is a stand-in, and the reports were prepared in advance, so the speed isn't Claude's real speed.</p>
+  </div>
+</main>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const DICTATION = "IRM de l'épaule droite sans contraste. Déchirure complète du tendon supra-épineux avec une rétraction de 26 mm, atrophie graisseuse modérée du muscle. Tendinose sévère et déchirure intra-substance vis-à-vis du composant supérieur du tendon scapulaire. Légère tendinose de l'infra-épineux. Longue portion du biceps en place, légère ténosynovite. Bursite sous-acromio-deltoïdienne légère. Arthrose acromio-claviculaire modérée. Pas de fracture. Labrum sans particularité.";
+  const FEEDBACK = "Deux points maximum dans la conclusion.";
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- talking to the app in the frame ---------- */
+  const app = $("app"), waiting = {}; let number = 0, onReady = null;
+  addEventListener("message", (e) => {
+    const m = e.data; if (e.source !== app.contentWindow || !m || !m.demo) return;
+    if (m.event === "ready" && onReady) onReady();
+    else if (m.event === "box") { $("box").textContent = m.text; $("box").className = "report"; }
+    else if (waiting[m.done]) { waiting[m.done](m.result); delete waiting[m.done]; }
+  });
+  const order = (name, more) => new Promise((r) => { const id = ++number; waiting[id] = r; app.contentWindow.postMessage(Object.assign({ order: name, id }, more), "*"); });
+
+  /* ---------- time: pause, jump ahead, start over ---------- */
+  let run = 0, paused = false, fast = false, wake = [];
+  const STOP = {};
+  const alive = (mine) => { if (mine !== run) throw STOP; };
+  async function rest(mine, ms) {
+    alive(mine);
+    let left = fast ? 0 : ms;
+    while (left > 0 || paused) {
+      if (paused) await new Promise((r) => wake.push(r));
+      else { const part = Math.min(left, 100); await new Promise((r) => setTimeout(r, part)); left -= part; }
+      alive(mine);
+    }
+  }
+
+  /* ---------- camera and pointer ---------- */
+  const VIEW = { all: [0, 0, 1], left: [0, 0, 1.55], right: [800, 0, 2] };
+  let view = "all";
+  function aim() {
+    const s = $("screen").clientWidth / 1280, wide = $("screen").clientWidth > 1000;
+    let [x, y, z] = VIEW[view];
+    // A large screen can be read without moving in so close.
+    if (wide && z > 1) z = 1 + (z - 1) * 0.55;
+    if (z > 1 && x) x = Math.min(1280 - 1280 / z, x);
+    $("desk").style.transform = "scale(" + s * z + ") translate(" + -x + "px," + -y + "px)";
+  }
+  let high = 0;
+  function look(name, top) { view = name; high = top || 0; VIEW[name][1] = Math.max(0, Math.min(high, 760 - 760 / VIEW[name][2])); aim(); }
+  const watcher = new ResizeObserver(aim); watcher.observe($("screen"));
+  function point(x, y) { $("pointer").style.transform = "translate(" + x + "px," + y + "px)"; }
+
+  const inApp = { x: 1280 - 24 - 448, y: 14 + 32 };
+  async function press(mine, sel, more) {
+    const at = await order("find", Object.assign({ sel }, more)); alive(mine);
+    if (at.failed) throw new Error("not found: " + sel);
+    const x = inApp.x + at.x, y = inApp.y + at.y;
+    look("right", y - 150); point(x, y); await rest(mine, 1000);
+    $("pointer").classList.add("press"); await rest(mine, 260); $("pointer").classList.remove("press");
+    await order("click", { sel }); alive(mine);
+  }
+  /* Watch the app from the top of its window, or from the middle. */
+  async function show(mine, sel, at, ms) { const p = await order("find", { sel, at }); alive(mine); look("right", inApp.y + (p.y || 0) - 130); await rest(mine, ms); }
+
+  /* ---------- the five steps ---------- */
+  const STEPS = [
+    ["Dictate as usual", "The doctor speaks French in the usual dictation app. The assistant only listens.", async (mine) => {
+      look("left"); point(620, 640); $("mic").className = "on"; $("mic").textContent = "Dictating"; $("box").className = "on";
+      await rest(mine, 700);
+      const words = DICTATION.split(" ");
+      for (let i = 1; i <= words.length; i++) {
+        if (fast && i < words.length) continue;
+        const text = words.slice(0, i).join(" ");
+        $("box").textContent = text; order("text", { text });
+        await rest(mine, 125);
+      }
+      $("mic").className = ""; $("mic").textContent = "Microphone off"; $("box").className = "";
+      look("all"); await rest(mine, 700);
+    }],
+    ["One press after a pause", "When the dictation stops for a few seconds, the app offers to make the report. The last choices are already set.", async (mine) => {
+      const p = await order("find", { sel: "#side-make" }); alive(mine);
+      look("right", 0); await rest(mine, 2200);
+      await press(mine, "#side-make");
+    }],
+    ["A formal report", "It writes the report in English, corrects unclear words from the rest of the dictation, and keeps the conclusion short.", async (mine) => {
+      look("right", 0);
+      const ready = order("find", { sel: "#side-insert" });
+      await rest(mine, 4200); await ready; alive(mine);
+      await order("top"); await show(mine, "#flags", 0.1, 3600);
+      await show(mine, "#report .block:last-child", 0.5, 4200);
+    }],
+    ["Say what to change", "Here the doctor asks for two points at most. The app updates the report and remembers it for next time.", async (mine) => {
+      await press(mine, "#reply", { at: 0.55 });
+      const words = FEEDBACK.split(" ");
+      for (let i = 1; i <= words.length; i++) { await order("type", { sel: "#reply", text: words.slice(0, i).join(" ") }); await rest(mine, 230); }
+      await rest(mine, 500);
+      await press(mine, "#answer", { at: 0.6 });
+      await rest(mine, 800);
+      await order("find", { sel: "#answer" }); alive(mine);
+      await show(mine, "#report .block:last-child", 0.5, 4000);
+    }],
+    ["Back in the dictation app", "One press replaces the dictation with the report. The doctor reads it there, then signs. Undo brings the dictation back.", async (mine) => {
+      await order("top"); await rest(mine, 500);
+      await press(mine, "#side-insert", { at: 0.3 });
+      await rest(mine, 700);
+      look("left", 0); point(700, 660); await rest(mine, 5200);
+      look("all"); await rest(mine, 400);
+    }]
+  ];
+  $("steps").replaceChildren(...STEPS.map(([name], i) => {
+    const li = document.createElement("li"), b = document.createElement("button");
+    b.type = "button"; b.textContent = name; b.addEventListener("click", () => play(i)); li.append(b); return li;
+  }));
+  function mark(i) {
+    [...$("steps").querySelectorAll("button")].forEach((b, j) => { if (i === j) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current"); });
+    if (STEPS[i]) { $("headline").textContent = STEPS[i][0]; $("caption").textContent = STEPS[i][1]; }
+  }
+  const label = (text) => { $("pause").textContent = text; };
+  function setPaused(on) { paused = on; label(on ? "Play" : "Pause"); if (!on) { wake.forEach((f) => f()); wake = []; } }
+
+  /* The page itself, with the stand-in put in front of its own scripts. */
+  let source = null;
+  async function load() {
+    source = source || await fetch("../index.html").then((r) => { if (!r.ok) throw new Error("index.html"); return r.text(); });
+    const at = (p) => new URL(p, location.href).href, d = app.contentDocument;
+    d.open(); d.write(source.replace("<html ", "<html data-theme=\"light\" ").replace("<head>", () => "<head><base href=\"" + at("../") + "\"><script src=\"" + at("stand-in.js") + "\"><\/script>")); d.close();
+  }
+
+  let finished = false;
+  async function play(from) {
+    const mine = ++run; setPaused(false); finished = false; fast = from > 0;
+    $("desk").classList.toggle("still", fast);
+    $("box").textContent = ""; $("box").className = ""; $("mic").className = ""; $("mic").textContent = "Microphone off"; $("pointer").classList.remove("press");
+    look("all"); point(620, 640); mark(from);
+    try {
+      await new Promise((r, no) => { onReady = r; load().catch(no); });
+      alive(mine); await order("fast", { on: fast });
+      if (!fast) await rest(mine, 900);
+      for (let i = 0; i < STEPS.length; i++) {
+        alive(mine);
+        if (i === from && fast) { fast = false; await order("fast", { on: false }); $("desk").classList.remove("still"); }
+        if (i >= from) mark(i);
+        await STEPS[i][2](mine);
+      }
+      finished = true; label("Play again");
+    } catch (e) {
+      if (e === STOP) return;
+      finished = true; label("Play again"); $("caption").textContent = "The demonstration stopped. Press Play again.";
+    }
+  }
+  $("pause").addEventListener("click", () => { if (finished || !run) play(0); else setPaused(!paused); });
+  $("replay").addEventListener("click", () => play(0));
+  aim();
+  if (calm) label("Play"); else play(0);
+}
+</script>
+</body>
+</html>
