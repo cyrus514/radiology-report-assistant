@@ -1,5 +1,7 @@
 # Sources and attribution
 
+The [MIT license](LICENSE) covers the code and the original text of this project. It does not cover material that belongs to others. The RSNA template structure, the names of reporting systems and the linked publications stay under their owners' terms. If you reuse the templates, keep the RSNA attribution below and check RSNA's terms for your use.
+
 The last field of each template in `library/templates/` lists source keys or `S` for a checklist without a link. The page links the sources it has. These templates have not been independently reviewed or endorsed.
 
 | Level | Meaning |
