@@ -47,7 +47,7 @@
   }
   async function startHelper() {
     const code = await fetch("data/helper.json").then((r) => { if (!r.ok) throw new Error("helper"); return r.json(); });
-    const folder = await desktop.os.homedir() + "\\.radiology-report-writer", file = folder + "\\helper.ps1";
+    const folder = await desktop.os.homedir() + "\\.radiology-report-assistant", file = folder + "\\helper.ps1";
     await desktop.fs.mkdir(folder, { recursive: true });
     await desktop.fs.writeFile(file, code.join("\r\n") + "\r\n", "utf8");
     rest = "";
