@@ -29,10 +29,20 @@ public static class FakeApps {
   [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool on);
   [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
   static readonly Proc Wnd = delegate (IntPtr h, uint m, IntPtr w, IntPtr l) {
-    if (m == 0x0111 && ((w.ToInt64() >> 16) & 0xFFFF) == 0x300) changes++; // EN_CHANGE: how a program learns that its text changed
+    if (m == 0x0111 && ((w.ToInt64() >> 16) & 0xFFFF) == 0x300) {
+      changes++; // EN_CHANGE: how a program learns that its text changed
+      if (retitle) SetWindowTextA(h, "Report * " + changes); // many programs mark a changed document in the title
+      if (upper && GetWindowTextLengthA(l) > 0) { upper = false; StringBuilder s = new StringBuilder(4000); SendMessageA(l, 0x0D, (IntPtr)4000, s); SendMessageW(l, 0x0C, IntPtr.Zero, s.ToString().ToUpper()); }
+      if (lockAgain) { lockAgain = false; EnableWindow(l, false); EnableWindow(l, true); }
+    }
     return DefWindowProcA(h, m, w, l);
   };
   static int changes;
+  static bool lockAgain, retitle, upper;
+  [DllImport("user32.dll", CharSet = CharSet.Ansi)] static extern bool SetWindowTextA(IntPtr h, string s);
+  [DllImport("user32.dll", CharSet = CharSet.Ansi)] static extern IntPtr SendMessageA(IntPtr h, uint m, IntPtr w, StringBuilder l);
+  [DllImport("user32.dll")] static extern int GetWindowTextLengthA(IntPtr h);
+  [DllImport("user32.dll")] static extern int SetWindowLongW(IntPtr h, int i, int v);
   static readonly Dictionary<string, IntPtr> Boxes = new Dictionary<string, IntPtr>();
   static System.Windows.Controls.TextBox wpf; static System.Windows.Controls.PasswordBox secret; static System.Windows.Window window;
 
@@ -54,9 +64,25 @@ public static class FakeApps {
     string[] a = line.Split(new char[] { ' ' }, 3); string name = a.Length > 1 ? a[1] : "", rest = a.Length > 2 ? a[2].Replace("\\n", "\r\n") : "";
     IntPtr h; Boxes.TryGetValue(name, out h);
     if (a[0] == "quit") WF.Application.ExitThread();
+    else if (a[0] == "thread") { Console.Out.WriteLine(GetCurrentThreadId()); Console.Out.Flush(); return; }
+    else if (a[0] == "lockagain") lockAgain = true;
+    else if (a[0] == "retitle") retitle = rest == "1";
+    else if (a[0] == "upper") upper = true;
+    else if (a[0] == "handleid") SetWindowLongW(h, -12, h.ToInt32()); // as Delphi and .NET do
+    else if (a[0] == "duplicate") {
+      System.Windows.Window more = new System.Windows.Window { Title = "Another", Left = -8000, Top = 200, Width = 500, Height = 300, ShowActivated = false };
+      more.Content = new System.Windows.Controls.TextBox { Name = "report" }; more.Show();
+    }
+    else if (a[0] == "another") {
+      IntPtr top = Make("TFormTexteRadiologiste", "Second", 0x00CF0000, -8000, 60, 620, 420, IntPtr.Zero);
+      Boxes["other"] = Make("TMemo", "Other exam", 0x50801044, 10, 10, 580, 350, top); ShowWindow(top, 4);
+    }
+    else if (a[0] == "replace" && h != IntPtr.Zero) { SendMessageW(h, 0x0C, IntPtr.Zero, ""); SendMessageW(h, 0x0C, IntPtr.Zero, rest); }
+    else if (a[0] == "parent") EnableWindow(GetAncestor(h, 2), rest == "1");
     else if (a[0] == "hang") { Console.Out.WriteLine("ok"); Console.Out.Flush(); Thread.Sleep(int.Parse(name)); return; }
     else if (a[0] == "copy") WF.Clipboard.SetText(line.Substring(5));
     else if (name == "wpf") {
+      if (a[0] == "replace") { wpf.Clear(); wpf.AppendText(rest); }
       if (a[0] == "type") wpf.AppendText(rest); else if (a[0] == "clear") wpf.Clear(); else if (a[0] == "focus") { window.Activate(); Front(new System.Windows.Interop.WindowInteropHelper(window).Handle); wpf.Focus(); }
     } else if (name == "wpfsecret") { if (a[0] == "focus") { window.Activate(); Front(new System.Windows.Interop.WindowInteropHelper(window).Handle); secret.Focus(); } }
     else if (a[0] == "type") { SendMessageW(h, 0xB1, (IntPtr)0x7fffffff, (IntPtr)0x7fffffff); SendMessageW(h, 0xC2, IntPtr.Zero, rest); }

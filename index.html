@@ -292,6 +292,10 @@ footer ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px;
         <div class="head-right"><button type="button" class="primary" id="side-insert" hidden></button><button type="button" id="side-undo" hidden>Undo</button><button type="button" id="copy">Copy report</button></div>
       </div>
       <p class="side-note" id="side-note" role="status" hidden></p>
+      <details class="side-note" id="side-original" hidden>
+        <summary>Original dictation for this draft</summary>
+        <p class="side-text" style="white-space: pre-wrap" id="side-recovery"></p>
+      </details>
       <p class="stale" id="stale" role="status" hidden></p>
       <p class="basis" id="basic-note" hidden></p>
       <div id="basis"></div>

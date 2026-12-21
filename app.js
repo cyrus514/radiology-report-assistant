@@ -16,7 +16,6 @@
   function link(source) { const a = el("a", null, source.label); a.href = source.url; a.target = "_blank"; a.rel = "noopener"; return a; }
   let statusHome = statusEl.parentNode, side = false;
   function setStatus(t, err, mic) {
-    if (side && t) t = t.replace(/Write report/g, "Make report");
     if (mic && mic.field === $("reply") && questionsEl.hidden) mic = null;
     const home = mic ? mic.field.parentNode : statusHome;
     if (statusEl.parentNode !== home) home.append(statusEl);
@@ -209,7 +208,8 @@
   function learn(list) {
     const same = window.RRWText.fold, before = learned.length;
     list.filter((s) => s.length <= 200 && R.isGeneral(s)).slice(0, 3).forEach((s) => {
-      if (!learned.some((x) => same(x) === same(s))) learned = learned.concat(s);
+      if (learned.some((x) => same(x) === same(s)) || (side && window.RRWSide.hideIdentifiers(s).hidden)) return;
+      learned = learned.concat(s);
     });
     const added = learned.length > before;
     learned = learned.slice(-20);
@@ -295,7 +295,7 @@
   const orStop = (promise, signal) => Promise.race([promise, new Promise((_, no) => { const end = () => no({ code: "cancelled" }); if (signal.aborted) end(); else signal.addEventListener("abort", end, { once: true }); })]);
 
   /* reply: apply the feedback box to the current report instead of starting again. */
-  async function write(reply) {
+  async function write(reply, fromSide) {
     if (ctl || resetting) return;
     const mine = ctl = new AbortController(), before = view, at = reply ? microphones[2] : null;
     $("go").disabled = $("answer").disabled = $("copy").disabled = true; $("stop").hidden = false; setStatus(reply ? "Reading your feedback…" : "Reading the dictation…", false, at);
@@ -308,7 +308,15 @@
       const n = readForm();
       requestFrom = textOf(n);
       if (reply && (!["claude", "questions"].includes(before.mode) || before.from !== requestFrom)) { renderStale(); setStatus("The input changed. Press Write report again.", true); return; }
-      const text = reply ? $("reply").value.trim() : "", current = reply ? before.reports : [];
+      let text = reply ? $("reply").value.trim() : "";
+      const current = reply ? before.reports : [];
+      // Manual edits, separate fields and replies go through the same filter as a watched box.
+      // Keep the signature of the actual form for staleness checks.
+      if (side) {
+        const clean = (s) => window.RRWSide.hideIdentifiers(s).text;
+        TEXT.forEach((k) => { n[k] = clean(n[k]); });
+        text = clean(text);
+      }
       if (reply && !text && current.length) { setStatus("Nothing to change. The report stays as it is.", false, at); return; }
       const talk = reply ? (before.talk || []).concat({ asked: before.questions, reply: text }) : [];
       if (!n.findings) { setStatus("Add your dictation first.", true); F.findings.focus(); return; }
@@ -339,13 +347,13 @@
           (!out.done && !out.reports[out.reports.length - 1].impression.length);
         if (incomplete) other.unshift("The report was cut off before the end. Press Write report again.");
         const off = !n.recommendations || !rules.length;
-        show({ mode: "claude", incomplete, from: textOf(n), reports: out.reports, questions: incomplete ? [] : out.questions.slice(0, 2), talk, language: n.language, said, other, off, flags: reportFlags(out.reports, said, other, off, talk) });
+        show({ mode: "claude", incomplete, from: requestFrom, reports: out.reports, questions: incomplete ? [] : out.questions.slice(0, 2), talk, language: n.language, said, other, off, flags: reportFlags(out.reports, said, other, off, talk) });
         $("reply").value = "";
         const kept = !incomplete && reply && learn(out.remember);
         setStatus(incomplete ? "Incomplete report." : !reply ? "Done. Read it through before you sign." : kept ? "Updated. Your preference is saved for the next reports." : "Updated. Read it through before you sign.", incomplete, at);
       } else if (out.questions.length) {
         // After a reply, the report it was about stays on screen.
-        show(current.length ? Object.assign({}, before, { questions: out.questions.slice(0, 2) }) : { mode: "questions", from: textOf(n), language: n.language, talk, questions: out.questions.slice(0, 2) });
+        show(current.length ? Object.assign({}, before, { questions: out.questions.slice(0, 2) }) : { mode: "questions", from: requestFrom, language: n.language, talk, questions: out.questions.slice(0, 2) });
         if (!reply) $("reply").value = "";
         setStatus(current.length ? "The report wasn't changed. Answer the question, then press Update report." : "Claude couldn't write a report from this alone. Answer, then press Write report.", false, microphones[2]);
       } else throw { code: res.text.trim() ? "bad_shape" : "empty_completion" };
@@ -353,7 +361,7 @@
       if (ctl !== mine) return;
       const code = err && err.code;
       if (UNAVAILABLE.includes(code) && !reply) { sample = null; useBasic(readForm(), "Claude wasn't allowed for this page."); setStatus(""); }
-      else { show(before); setStatus(code === "cancelled" ? "Stopped." : (ERR[code] || ERR.upstream_error).replace("Write report", reply ? $("answer").textContent : "Write report"), code !== "cancelled", at); }
+      else { show(before); setStatus(code === "cancelled" ? "Stopped." : (ERR[code] || ERR.upstream_error).replace("Write report", reply ? $("answer").textContent : fromSide ? "Make report" : "Write report"), code !== "cancelled", at); }
     } finally {
       if (ctl === mine) { ctl = null; requestFrom = ""; $("go").disabled = false; $("stop").hidden = true; renderStale(); }
     }
@@ -367,6 +375,7 @@
   let resetting = false;
   async function reset(example) {
     if (resetting || (ctl && example)) return;
+    if (side) { window.RRWApp.onReset(); }
     if (ctl) { ctl.abort(); ctl = null; requestFrom = ""; $("stop").hidden = true; }
     resetting = true;
     $("go").disabled = true;
@@ -383,6 +392,7 @@
     if (!await stopped) setStatus("The microphone may still be on. Stop it before dictating again.", true);
     resetting = false;
     $("go").disabled = false;
+    if (side) renderStale();
   }
   $("example").addEventListener("click", () => reset(true));
   $("clear").addEventListener("click", () => reset(false));
@@ -473,7 +483,7 @@
       stopping = new Promise((resolve) => {
         const timer = setTimeout(() => finish(false), 5000);
         finish = (ok) => { clearTimeout(timer); resolve(ok); finish = null; };
-      }).finally(() => { stopping = null; });
+      }).finally(() => { stopping = null; if (side) renderStale(); });
       // Some microphones ignore stop() until start has succeeded. A late
       // rejection belongs only to this wait, never the next recording.
       const done = finish, attempt = startAttempt;
@@ -654,7 +664,9 @@
       fillForm({ findings: text, style: F.style.value, normals: F.normals.checked, spoken: F.spoken.value, language, recommendations });
       $("reply").value = ""; show({});
     },
-    write: () => write(false),
+    write: () => write(false, true),
+    endDictation,
+    recording: () => dictState !== "idle" || !!stopping,
     stop: () => { if (ctl) ctl.abort(); },
     busy: () => !!ctl || resetting,
     empty: () => !view.reports.length && !view.questions.length && view.mode !== "writing",
@@ -674,6 +686,6 @@
     if (saved && saved.form && saved.view) { fillForm(saved.form); show(saved.view.mode === "writing" ? {} : saved.view); $("reply").value = saved.reply || ""; }
   }
   const hot = window.claude && window.claude.hot;
-  if (hot && typeof hot.snapshot === "function") hot.snapshot(() => ({ form: readForm(), view, reply: $("reply").value }));
+  if (hot && typeof hot.snapshot === "function") hot.snapshot(() => side ? {} : { form: readForm(), view, reply: $("reply").value });
   if (hot && typeof hot.ready === "function") hot.ready(start); else start(hot && hot.data);
 })();
