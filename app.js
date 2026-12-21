@@ -14,8 +14,9 @@
 
   function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
   function link(source) { const a = el("a", null, source.label); a.href = source.url; a.target = "_blank"; a.rel = "noopener"; return a; }
-  const statusHome = statusEl.parentNode;
+  let statusHome = statusEl.parentNode, side = false;
   function setStatus(t, err, mic) {
+    if (side && t) t = t.replace(/Write report/g, "Make report");
     if (mic && mic.field === $("reply") && questionsEl.hidden) mic = null;
     const home = mic ? mic.field.parentNode : statusHome;
     if (statusEl.parentNode !== home) home.append(statusEl);
@@ -159,6 +160,7 @@
     box.hidden = !old;
     box.textContent = !old ? "" : view.mode === "questions" ? "The input changed after these questions were asked. Press Write report to start again." : "This report was written from different input. Press Write report to update it.";
     if (!$("copy").dataset.busy) $("copy").textContent = "Copy report";
+    if (window.RRWApp && window.RRWApp.onChange) window.RRWApp.onChange();
   }
 
   /* ---------- form and draft ---------- */
@@ -176,7 +178,8 @@
     $("more").open = ["exam", "indication", "comparison", "technique", "impression"].some((k) => v[k]);
     showClosest();
   }
-  function saveDraft() { try { localStorage.setItem(KEY, JSON.stringify(readForm())); } catch (e) { /* storage can be off */ } }
+  // The side window reads another program's text, so nothing of it may stay on the computer.
+  function saveDraft() { if (side) return; try { localStorage.setItem(KEY, JSON.stringify(readForm())); } catch (e) { /* storage can be off */ } }
   function loadDraft() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
   let saveTimer;
   function changed() {
@@ -405,7 +408,8 @@
   const microphones = [
     { button: $("mic"), label: $("mic-label"), field: F.findings, partial: $("partial") },
     { button: $("mic-impression"), label: $("mic-impression-label"), field: F.impression, partial: $("partial-impression") },
-    { button: $("mic-reply"), label: $("mic-reply-label"), field: $("reply"), partial: $("partial-reply") }
+    { button: $("mic-reply"), label: $("mic-reply-label"), field: $("reply"), partial: $("partial-reply") },
+    { button: $("mic-app"), label: $("mic-app-label"), field: $("side-name"), partial: $("partial-app") }
   ];
   const MIC_ERRORS = {
     not_granted: "Allow microphone access in this page's Permissions menu, then press Dictate again.",
@@ -473,6 +477,7 @@
         const space = field.value && !/\s$/.test(field.value) && !/^[\s.,;:!?]/.test(text);
         field.value += field.value ? (space ? " " : "") + text : text.trimStart();
         recording.partial.textContent = ""; changed();
+        if (window.RRWApp.onHeard) window.RRWApp.onHeard(field);
       });
       d.onState(micState);
       dict = d;
@@ -583,10 +588,34 @@
     });
   }
 
+  /* ---------- for desktop.js, when the page is installed as a side window ---------- */
+  window.RRWApp = {
+    onChange: null, onHeard: null,
+    begin() {
+      if (ctl) { ctl.abort(); ctl = null; requestFrom = ""; $("stop").hidden = true; $("go").disabled = false; }
+      side = true; clearTimeout(saveTimer); saveTimer = null;
+      statusHome = $("side-status");
+      fillForm({ style: F.style.value, normals: F.normals.checked, language: F.language.value, spoken: F.spoken.value, recommendations: F.recommendations.checked });
+      $("reply").value = ""; show({}); setStatus("");
+    },
+    load(text, { language, recommendations }) {
+      fillForm({ findings: text, style: F.style.value, normals: F.normals.checked, spoken: F.spoken.value, language, recommendations });
+      $("reply").value = ""; show({});
+    },
+    write: () => write(false),
+    stop: () => { if (ctl) ctl.abort(); },
+    busy: () => !!ctl || resetting,
+    empty: () => !view.reports.length && !view.questions.length && view.mode !== "writing",
+    answered: () => ["claude", "questions", "basic"].includes(view.mode),
+    /* The report as text, or nothing while Copy report is not allowed. */
+    report: () => $("copy").disabled || isStale() || !view.reports.length ? "" : R.toPlain(view.reports, view.language)
+  };
+
   /* ---------- first view ---------- */
   function start(saved) {
     libraryReady = loadLibrary();
     getSample();
+    if (side) return; // nothing saved belongs in the side window
     const draft = loadDraft();
     if (draft) { fillForm(draft); show({}); }
     else { fillForm(EXAMPLE_INPUT); show({ mode: "example", from: textOf(readForm()), reports: [EXAMPLE_REPORT], language: "en" }); }

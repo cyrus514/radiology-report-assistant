@@ -143,21 +143,81 @@ button.ghost:hover { color: var(--ink); border-color: var(--line); }
 .tpl-body p { margin: 0; }
 .links { display: flex; flex-wrap: wrap; gap: 3px 16px; font-size: 0.85rem; }
 footer { font-size: 0.85rem; color: var(--muted); display: flex; flex-direction: column; gap: 10px; max-width: 92ch; }
+.head-right { display: flex; gap: 8px; flex-wrap: wrap; }
+.side-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.side-body p { margin: 0; }
+.side-step { display: flex; flex-direction: column; gap: 10px; }
+.side-card { background: var(--accent-soft); border-radius: 8px; padding: 12px; }
+.side-card strong { font-size: 1rem; font-weight: 600; }
+.side-text { font-family: var(--f-report); font-size: 0.82rem; color: var(--muted); overflow-wrap: anywhere; }
+.side-apps { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto; }
+.side-apps button { display: flex; align-items: center; gap: 10px; text-align: left; }
+.side-apps img { width: 24px; height: 24px; flex: none; }
+.side-note { margin: 14px 16px 0; font-size: 0.88rem; }
+.side-note.err { color: var(--danger); }
+.is-side .wrap { padding-block: 12px 24px; gap: 12px; }
+.is-side .top h1 { font-size: 1.15rem; }
+.is-side .grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.is-side #in { order: 2; }
+.is-side .phi { order: 9; }
+.is-side #out { display: flex; flex-direction: column; }
+.is-side #out .report-scroll { order: 1; }
+.is-side #out :is(#questions, #added) { order: 2; }
+.is-side #out #basis { order: 3; margin-bottom: 14px; }
+.is-side:not(.show-all) :is(.top p, #in, #library, #rules, footer), .is-side.no-report:not(.show-all) #out { display: none; }
 footer h2 { margin: 0; font-family: var(--f-label); font-size: 1rem; font-weight: 600; color: var(--ink); }
 footer p, footer ul { margin: 0; }
 footer ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 </style>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "overlay", "shortcuts"]}</script>
 </head>
 <body>
 <div class="wrap">
   <header class="top">
     <h1>Radiology Report Writer</h1>
     <p>Dictate or paste your findings in French or English. Review the draft and any recommendations before copying.</p>
+    <div class="actions" id="install-box" hidden><button type="button" id="install">Install as app</button><span class="hint">On Windows, the installed app follows the dictation in the program you choose and can put the report back there.</span></div>
   </header>
-  <div class="phi">Leave out names, file numbers, dates of birth and other patient identifiers. The page saves your draft in this browser when storage is available. Clear it between reports. When available, Claude transcribes your speech and uses your dictation and feedback to write the report.</div>
+  <div class="phi"><span id="page-privacy">Leave out names, file numbers, dates of birth and other patient identifiers. The page saves your draft in this browser when storage is available. Clear it between reports. When available, Claude transcribes your speech and uses your dictation and feedback to write the report.</span><span id="side-privacy" hidden>Don't dictate patient names: they can't be recognised and would be sent to Claude. Health card, telephone and file numbers and birth dates in the usual formats are taken out first. Only the text box you choose is read, and its text isn't saved by this app.</span></div>
+
+  <section class="panel" id="side" aria-labelledby="side-h" hidden>
+    <div class="panel-head">
+      <h2 id="side-h">Dictation app</h2>
+      <div class="head-right"><button type="button" class="ghost" id="side-change" hidden>Change app</button><button type="button" class="ghost" id="side-all" aria-pressed="false">All options</button></div>
+    </div>
+    <div class="side-body">
+      <p id="side-line" role="status"></p>
+      <div class="side-step" id="side-allow" hidden>
+        <p class="hint">Claude will ask you to allow this app to run a small helper on this computer. The helper reads the box you choose and writes there only when you press the button.</p>
+        <div class="actions"><button type="button" class="primary" id="side-allow-go">Continue</button></div>
+      </div>
+      <div class="side-step" id="side-choose" hidden>
+        <div class="field">
+          <div class="field-head"><label for="side-name">Which app do you dictate in?</label><button type="button" class="mic" id="mic-app" aria-controls="side-name" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="1" width="5" height="9" rx="2.5"/><path d="M3 7a5 5 0 0 0 10 0M8 12v3M5 15h6"/></svg><span id="mic-app-label">Dictate</span></button></div>
+          <input type="text" id="side-name" placeholder="Say or type its name, or choose it below" autocomplete="off">
+          <div class="partial" id="partial-app" aria-live="polite"></div>
+        </div>
+        <div class="side-apps" id="side-apps"></div>
+        <div class="actions"><button type="button" class="ghost" id="side-refresh">Refresh the list</button></div>
+      </div>
+      <div class="side-step" id="side-pick" hidden>
+        <p id="side-found"></p>
+        <div class="actions"><button type="button" class="primary" id="side-yes" hidden>Yes, use this</button><button type="button" id="side-copying">Use copy and paste instead</button></div>
+      </div>
+      <div class="actions" id="side-again" hidden><button type="button" id="side-show">Show me the text box again</button></div>
+      <div class="side-step side-card" id="side-card" hidden>
+        <strong id="side-ask"></strong>
+        <p class="side-text" id="side-text"></p>
+        <div class="field"><label for="side-language">Report language</label><select id="side-language"><option value="en">English</option><option value="fr">Français</option></select></div>
+        <label class="check" for="side-advice"><input type="checkbox" id="side-advice" checked><span>Check my recommendations and add up to two only when needed</span></label>
+        <div class="actions"><button type="button" class="primary" id="side-make">Make report</button><button type="button" class="ghost" id="side-later">Not now</button></div>
+      </div>
+      <div class="actions"><button type="button" id="side-stop" hidden>Stop</button><span id="side-status"></span></div>
+    </div>
+  </section>
 
   <main class="grid">
-    <section class="panel" aria-labelledby="in-h">
+    <section class="panel" id="in" aria-labelledby="in-h">
       <div class="panel-head"><h2 id="in-h">Your dictation</h2></div>
       <form id="f" autocomplete="off">
         <div class="field">
@@ -226,11 +286,12 @@ footer ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px;
       </form>
     </section>
 
-    <section class="panel" aria-labelledby="out-h">
+    <section class="panel" id="out" aria-labelledby="out-h">
       <div class="panel-head">
         <div class="head-left"><h2 id="out-h">Report</h2><span class="chip" id="chip" hidden></span></div>
-        <button type="button" id="copy">Copy report</button>
+        <div class="head-right"><button type="button" class="primary" id="side-insert" hidden></button><button type="button" id="side-undo" hidden>Undo</button><button type="button" id="copy">Copy report</button></div>
       </div>
+      <p class="side-note" id="side-note" role="status" hidden></p>
       <p class="stale" id="stale" role="status" hidden></p>
       <p class="basis" id="basic-note" hidden></p>
       <div id="basis"></div>
@@ -289,6 +350,8 @@ footer ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px;
 <script src="text.js"></script>
 <script src="matcher.js"></script>
 <script src="report.js"></script>
+<script src="side.js"></script>
 <script src="app.js"></script>
+<script src="desktop.js"></script>
 </body>
 </html>

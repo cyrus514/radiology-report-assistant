@@ -26,6 +26,7 @@ async function open(script, extra) {
   // Keep page tests out of the live draft, even when a check fails.
   const store = new Map();
   window.testStorage = { getItem: (key) => store.get(key) || null, setItem: (key, value) => store.set(key, value) };
+  if (x.side) testStorage.setItem("rrw-side-v1", x.side);
   if (x.draft) testStorage.setItem("rrw-draft-v1", JSON.stringify(x.draft));
   const html = (await (await fetch("../index.html")).text()).replace(/<link [^>]*>/g, "");
   const calls = [];
@@ -39,7 +40,7 @@ async function open(script, extra) {
     }
     return { text, truncated: false };
   };
-  window.stubClaude = script ? { use: (name) => x.hang ? new Promise(() => {}) : Promise.resolve(name === "sample" ? sample : name === "dictation" ? x.dictation || null : null) } : undefined;
+  window.stubClaude = script ? { use: (name) => x.hang ? new Promise(() => {}) : Promise.resolve(name === "sample" ? sample : name === "dictation" ? x.dictation || null : name === "desktop" ? x.desktop || null : null) } : undefined;
   if (x.saved) window.stubClaude.hot = { data: x.saved };
   // A fresh frame each time. Timers left by the previous page would otherwise act on this one.
   const fresh = frame.cloneNode(); frame.replaceWith(fresh); frame = fresh;
@@ -535,6 +536,133 @@ async function open(script, extra) {
   say("right"); await wait(250);
   check("a changed answer stops a pending request", p.calls.length === 1 && p.$("reply").value === "right" && !p.$("go").disabled);
 
+  /* The installed side window. The stand-in plays Windows, the helper and one text box in "Medifilm". */
+  function windows(more) {
+    const w = Object.assign({ state: "ok", key: "w1", text: "", log: [], granted: "granted", known: true, spawned: 0, files: {} }, more);
+    let out, exit;
+    const send = (m) => { const s = JSON.stringify(m) + "\n"; out(s.slice(0, 9)); out(s.slice(9)); };
+    w.emit = () => send({ event: "text", state: w.state, key: w.key, text: w.state === "ok" ? w.text : "" });
+    w.set = (o) => { Object.assign(w, o); w.emit(); };
+    w.candidate = (box) => send({ event: "candidate", process: w.process, box });
+    w.crash = () => exit(1, null);
+    const answer = (m) => {
+      w.log.push(m); const reply = (o) => send(Object.assign({ id: m.id, ok: true }, o));
+      if (m.cmd === "apps") reply({ apps: [{ process: "chrome", name: "Google Chrome" }, { process: "Medifilm", name: "Medifilm", known: w.known }] });
+      else if (m.cmd === "watch") {
+        w.process = m.process;
+        if (!m.box && !(w.known && m.process === "Medifilm")) return reply({ ok: false, reason: "pick" });
+        w.level = m.box ? m.box.level : "direct"; reply({ level: w.level }); if (w.level !== "clipboard") w.emit();
+      } else if (m.cmd === "insert") {
+        if (w.refuse) return reply({ ok: false, reason: w.refuse });
+        if (w.state !== "ok" || m.key !== w.key || m.expect !== w.text) return reply({ ok: false, reason: "changed" });
+        w.text = m.text; reply({ after: w.text });
+      } else { if (m.cmd === "pick") w.process = m.process; reply({}); }
+    };
+    const perms = () => ({ "full-access": w.granted, overlay: w.granted, shortcuts: w.granted });
+    w.api = {
+      install: { state: async () => "unavailable" }, os: { platform: async () => "win32", homedir: async () => "C:\\Users\\doc" },
+      permissions: { state: async () => perms(), request: async () => { w.granted = w.answer || "granted"; return perms(); }, manage: async () => {} },
+      window: { setOptions: async (o) => { w.options = o; return { applied: "now", reloading: false }; }, place: async () => ({}) },
+      app: { dock: { setIcon: async () => ({}) } }, globalShortcut: { register: async (k, f) => { w.shortcut = f; return true; } },
+      fs: { mkdir: async () => {}, writeFile: async (f, s) => { w.files[f] = s; } },
+      childProcess: { spawn: (c, a) => {
+        w.spawned++; w.args = a; setTimeout(() => out('{"event":"ready"}\r\n'), 10);
+        return { stdout: { on: (_, f) => { out = f; } }, stdin: { write: async (s) => { if (/[^\x00-\x7e]/.test(s)) w.raw = true; const m = JSON.parse(s); setTimeout(() => answer(m), 5); } }, on: (e, f) => { if (e === "exit") exit = f; }, kill: async () => {} };
+      } }
+    };
+    return w;
+  }
+  const said = "IRM du genou gauche. Tremblay TREM 1234 5678. Déchirure du ménisque interne de 9 mm.", SHORT_REPORT = REPORT.replace("@@CHECK\n", "");
+  const seen = (id) => !p.$(id).hidden && !!p.$(id).getClientRects().length;
+  let w = windows({ granted: "prompt" });
+  p = await open(async (_, o, n) => n === 1 ? SHORT_REPORT : SHORT_REPORT.replace("- Mild effusion.\n", ""), { desktop: w.api, draft: { findings: "Another patient's draft." } });
+  await until(() => seen("side-allow"), "asks before using Windows");
+  check("nothing runs before the doctor agrees", !w.spawned && !p.$("findings").value && !seen("in") && !seen("library"));
+  p.$("side-allow-go").click();
+  await until(() => p.$("side-apps").querySelectorAll("button").length === 2, "lists the open programs");
+  check("stays on top", w.options.alwaysOnTop === true);
+  check("the helper file is the one that was tested", /RRW\.Helper/.test(Object.values(w.files)[0]) && w.args.includes("RemoteSigned"));
+  p.$("side-name").value = "medi film"; p.$("side-name").dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true }));
+  check("a spoken name finds the program", p.$("side-apps").textContent === "Medifilm");
+  p.$("side-apps").querySelector("button").click();
+  await until(() => /Listening to Medifilm/.test(p.$("side-line").textContent), "follows Medifilm without asking for the box");
+  check("quiet until there is dictation", !seen("side-card") && !seen("out"));
+  w.set({ text: "IRM du genou" }); w.set({ text: said });
+  check("does not interrupt the dictation", /Dictating/.test(p.$("side-line").textContent) && !seen("side-card"));
+  await until(() => seen("side-card"), "asks after the pause");
+  check("asks for language and recommendations", /Make the report/.test(p.$("side-ask").textContent) && seen("side-language") && seen("side-advice"));
+  p.$("side-language").value = "fr"; p.$("side-language").dispatchEvent(new frame.contentWindow.Event("change"));
+  p.$("side-advice").click(); w.shortcut();
+  await until(() => p.$("chip").textContent === "From your dictation", "the shortcut makes the report");
+  check("uses the chosen language and recommendation setting", /in French/.test(p.calls[0].prompt) && !/@@ADDED/.test(p.calls[0].prompt));
+  check("the health card number is not sent", !/TREM|1234/.test(p.calls[0].prompt) && /taken out/.test(p.$("side-note").textContent));
+  check("nothing is written before approval", w.text === said && p.$("side-insert").textContent === "Put in Medifilm" && !p.$("side-insert").disabled);
+  check("the feedback box is there", seen("reply") && !seen("side-card"));
+  p.$("side-insert").click(); await until(() => w.text !== said, "puts the report in");
+  check("writes the plain report", w.text.startsWith("MRI OF THE LEFT KNEE") && /Mild effusion/.test(w.text) && !/@@|</.test(w.text));
+  check("only plain ASCII goes to the helper", !w.raw);
+  await until(() => p.$("side-insert").textContent === "In Medifilm" && p.$("side-insert").disabled, "shows that it is in");
+  check("offers Undo", seen("side-undo"));
+  w.emit(); await wait(4600); check("its own report is not a new dictation", !seen("side-card"));
+  p.$("reply").value = "Plus court."; p.$("answer").click();
+  await until(() => p.calls.length === 2 && !p.$("side-insert").disabled, "an updated report can replace the first one");
+  p.$("side-insert").click(); await until(() => !/IMPRESSION:[^]*Mild effusion/.test(w.text), "replaces its own first version");
+  await until(() => seen("side-undo") && !p.$("side-undo").disabled, "Undo after a second version");
+  p.$("side-undo").click(); await until(() => w.text === said, "Undo gives back the dictation exactly, identifiers included");
+  await until(() => !p.$("side-insert").disabled, "can be put in again after Undo");
+  w.set({ key: "w2", text: "Autre patient, rapport terminé hier." });
+  check("another exam blocks the insertion", p.$("side-insert").disabled && /changed/.test(p.$("side-note").textContent) && !seen("side-undo"));
+  check("an old report is only offered", /already text/.test(p.$("side-ask").textContent));
+  p.$("side-later").click(); check("Not now hides the question", !seen("side-card"));
+  const kept = JSON.stringify([...Array(1)].map(() => [testStorage.getItem("rrw-side-v1"), testStorage.getItem("rrw-draft-v1")]));
+  check("no dictated text is saved", /Medifilm/.test(kept) && !/genou|Autre patient/.test(kept), kept);
+  p.$("side-all").click(); check("every other feature is one press away", seen("in") && seen("library") && seen("template"));
+  const memory = testStorage.getItem("rrw-side-v1");
+  w.crash(); await until(() => w.spawned === 2 && /Listening|already/.test(p.$("side-line").textContent + p.$("side-ask").textContent), "the helper restarts by itself");
+
+  w = windows({ text: "", refuse: "changed" });
+  p = await open(async (_, o, n) => { if (n === 1) throw { code: "rate_limited" }; return SHORT_REPORT; }, { desktop: w.api, side: memory });
+  await until(() => /Listening to Medifilm/.test(p.$("side-line").textContent), "remembers the program");
+  check("remembers the last choices", p.$("side-language").value === "fr" && !p.$("side-advice").checked);
+  w.set({ text: said }); await until(() => seen("side-card"), "second dictation"); p.$("side-make").click();
+  await until(() => /Too many requests/.test(p.$("side-status").textContent) && /Make report/.test(p.$("side-status").textContent), "errors show in the side window");
+  await until(() => seen("side-card"), "offers the same dictation again after an error"); p.$("side-make").click();
+  await until(() => !p.$("side-insert").disabled && p.$("chip").textContent === "From your dictation", "second try");
+  p.$("side-insert").click(); await until(() => /nothing was written/.test(p.$("side-note").textContent), "explains a refused insertion");
+  check("a refused insertion leaves the dictation alone", w.text === said);
+  w.set({ state: "disabled" }); check("explains a locked box", /locked/.test(p.$("side-line").textContent) && p.$("side-insert").disabled);
+
+  w = windows({ known: false });
+  p = await open(async () => SHORT_REPORT, { desktop: w.api });
+  await until(() => p.$("side-apps").querySelectorAll("button").length === 2, "list for an unknown program");
+  p.$("side-apps").querySelector("button").click(); await until(() => seen("side-pick"), "asks for the box");
+  check("no confirmation before a box is clicked", !seen("side-yes") && /click in the box/.test(p.$("side-found").textContent));
+  w.candidate({ level: "accessible", window: "Chrome", class: "", id: "report", index: 0 }); await wait(20);
+  check("asks if it is the right box", seen("side-yes") && /right one/.test(p.$("side-found").textContent));
+  p.$("side-yes").click(); await until(() => /Listening to Google Chrome/.test(p.$("side-line").textContent), "follows the confirmed box");
+  check("saves the box", JSON.parse(testStorage.getItem("rrw-side-v1")).apps.chrome.box.id === "report");
+  w.set({ text: said }); await until(() => seen("side-card"), "dictation in another program"); p.$("side-make").click();
+  await until(() => p.$("side-insert").textContent === "Put in Google Chrome" && !p.$("side-insert").disabled, "report for another program");
+  p.$("side-change").click(); await until(() => seen("side-choose"), "the program can be changed");
+  check("a report can't go to a program chosen afterwards", !seen("side-insert") && seen("copy"));
+  p.$("side-apps").querySelector("button").click(); await until(() => /Listening/.test(p.$("side-line").textContent), "a saved box is not asked twice");
+  w.set({ state: "missing", key: "" }); check("a lost box can be shown again", seen("side-again")); p.$("side-show").click();
+  await until(() => seen("side-pick"), "pick again"); p.$("side-copying").click();
+  await until(() => /Ctrl\+C/.test(p.$("side-line").textContent), "copy and paste as a fallback");
+  w.set({ state: "ok", key: "copy7", text: said }); check("copied text is offered at once", seen("side-card")); p.$("side-make").click();
+  await until(() => p.$("chip").textContent === "From your dictation", "report from copied text");
+  check("only Copy in this mode", !seen("side-insert") && !seen("side-undo") && !p.$("copy").disabled);
+
+  w = windows({ granted: "prompt", answer: "denied" });
+  p = await open(async () => SHORT_REPORT, { desktop: w.api });
+  await until(() => seen("side-allow"), "permission step"); p.$("side-allow-go").click(); await wait(60);
+  check("a refusal runs nothing", !w.spawned && seen("side-allow"));
+  let installs = 0;
+  p = await open(async () => SHORT_REPORT, { desktop: { install: { state: async () => "available", request: async () => { installs++; return "installed"; } } } });
+  await wait(30); check("in a browser the page is unchanged", !seen("side") && seen("in") && seen("library") && !seen("side-insert"));
+  if (/Windows/.test(navigator.userAgent)) { check("offers to install on Windows", seen("install")); p.$("install").click(); await wait(20); check("asks Claude to install", installs === 1); }
+
+  p = await open(async () => REPORT);
   frame.contentWindow.document.documentElement.scrollTop = 0;
   check("no sideways scrolling", frame.contentDocument.documentElement.scrollWidth <= frame.contentDocument.documentElement.clientWidth);
 })().catch((e) => check("ran to the end", false, e.message || JSON.stringify(e))).then(() => {

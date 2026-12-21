@@ -10,6 +10,25 @@ Leave out patient identifiers. Claude receives speech when you use its microphon
 2. Press **Dictate** beside **Exam, findings and conclusion**. To dictate a separate **Conclusion**, open the separate fields. Press either microphone button to stop. If the service is unavailable, type, paste or use Windows+H on Windows.
 3. Check the transcript. The main box needs text even if you use the separate fields. **Write report** waits for the last words. If it can't confirm dictation has ended, check the text and try again.
 
+## As a side window on Windows
+
+In the Claude desktop app for Windows, **Install as app** turns the page into a window that stays beside the program you dictate in. Claude asks you to allow it, again after each update.
+
+1. Say, type or choose the program, for example MediFilm. MediFilm's report box is known. For other programs, click in the box where your dictation appears and confirm the outlined one. The choice is remembered.
+2. Dictate as usual. About four seconds after you stop, the window asks whether to make the report, in which language, and whether to check recommendations. Ctrl+Shift+F9 does the same as **Make report**.
+3. Read the report. Answer or give feedback in the same box as on the page. **All options** shows everything else.
+4. **Put in** replaces the dictated text in the program. **Undo** gives it back. The window never signs, saves or closes an exam.
+
+| The program has | Dictation is noticed | The report goes in |
+| --- | --- | --- |
+| an ordinary Windows text box, as in MediFilm | by itself | with **Put in** |
+| a text field that Windows accessibility can read and fill, as in many web pages | by itself | with **Put in** |
+| anything else, such as Word documents and Remote Desktop | when you copy it | when you paste it |
+
+Before writing, the helper checks that the same box still holds exactly the text the report came from. If another exam is open or the text changed, it writes nothing. It never reads password boxes. Health card, telephone and file numbers and birth dates in usual formats are taken out before the text goes to Claude. **Names are not recognised.** The dictated text isn't saved by the app. The choice of program and box is.
+
+The helper is a PowerShell script that the app copies to `.radiology-report-writer` in your user folder. It runs only while the window is open and has no network code. Test it with an invented exam in your own program before using it for real ones.
+
 ## How it works
 
 - The page matches templates locally. You can choose one. If nothing matches, it can ask Claude to pick up to four from the list of titles. The writing request includes up to six templates. Claude can combine them, or use the usual order if none is available.
@@ -30,8 +49,10 @@ Open **Follow-up guidance** below the templates to read the rules. The first lin
 | `index.html`, `app.js` | the page |
 | `text.js` | cleaning text and reading numbers, shared by the files below |
 | `matcher.js`, `report.js` | matching, the request to Claude, reading and checking the answer |
+| `side.js` | decisions for the side window: program names, when a dictation is ready, identifiers |
+| `desktop.js`, `helper.ps1` | the side window, and the Windows helper that reads and fills the chosen box |
 | `library/` | the templates, matching words, follow-up rules and sources, as text files to edit |
-| `data/` | generated from `library/` by `build.ps1` |
+| `data/` | generated from `library/` and `helper.ps1` by `build.ps1` |
 | `build.ps1`, `serve.ps1` | rebuild `data/`, and a small local server for trying the page |
 | `test/` | checks, with invented dictations only |
 | `NOTICE.md` | where the templates and rules come from |
@@ -43,10 +64,13 @@ Run these from the repository root in Windows PowerShell with Node.js on PATH. N
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\test\build.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\test\helper.ps1
 node test/run.js
 powershell -NoProfile -ExecutionPolicy Bypass -File .\serve.ps1
 ```
 
 The server stays open until you press Ctrl+C. Open [the page](http://localhost:8765/), [the shared checks](http://localhost:8765/test/) or [page tests with a stand-in for Claude](http://localhost:8765/test/page.html). The Node runner also checks local file names and links in both documentation files.
 
-Commit generated data with its library changes. Pull requests and pushes to main run the Node, Chrome and Windows build checks and compare generated data with Git.
+`test/helper.ps1` tries the helper on stand-in windows kept off the screen. With `-Focus` it also tests clicking and copying, and takes over the keyboard for about a minute. `test/fake-apps.ps1 -Demo` opens a window built like MediFilm's report box to practise with.
+
+Commit generated data with its library and helper changes. Pull requests and pushes to main run the Node, Chrome and Windows build checks and compare generated data with Git.
