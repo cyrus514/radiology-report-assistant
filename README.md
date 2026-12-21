@@ -14,6 +14,7 @@
   <img src="https://img.shields.io/badge/templates-463-0a6a7e" alt="463 templates">
   <img src="https://img.shields.io/badge/languages-French%20%7C%20English-0a6a7e" alt="French and English">
   <img src="https://img.shields.io/badge/side%20window-Windows-0a6a7e" alt="Side window for Windows">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0a6a7e" alt="MIT license"></a>
 </p>
 
 <p align="center">
@@ -144,6 +145,10 @@ The [detailed guide](docs/details.md) explains every option, what each kind of p
 ## Sources
 
 The layout of 192 templates is adapted from RSNA reporting templates, and 151 were written with a published standard as the guide. The other 120 are checklists written for this tool. RSNA has not reviewed or endorsed the result. [NOTICE.md](NOTICE.md) has the attribution and the basis of the follow-up rules.
+
+## License
+
+[MIT](LICENSE). You can use, change and share it, as long as you keep the copyright and license notice. It comes without any warranty. Material from other sources, such as the RSNA template structure, stays under its owners' terms, listed in [NOTICE.md](NOTICE.md).
 
 ## Support
 
