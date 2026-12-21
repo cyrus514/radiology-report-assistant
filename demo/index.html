@@ -100,7 +100,7 @@ button:focus-visible { outline: 3px solid var(--lamp); outline-offset: 2px; }
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- talking to the app in the frame ---------- */
-  const app = $("app"), waiting = {}; let number = 0, onReady = null;
+  const waiting = {}; let app = $("app"), number = 0, onReady = null;
   addEventListener("message", (e) => {
     const m = e.data; if (e.source !== app.contentWindow || !m || !m.demo) return;
     if (m.event === "ready" && onReady) onReady();
@@ -209,8 +209,11 @@ button:focus-visible { outline: 3px solid var(--lamp); outline-offset: 2px; }
 
   /* The page itself, with the stand-in put in front of its own scripts. */
   let source = null;
-  async function load() {
+  async function load(mine) {
     source = source || await fetch("../index.html").then((r) => { if (!r.ok) throw new Error("index.html"); return r.text(); });
+    alive(mine);
+    // A fresh frame each time. Timers left by the previous showing would otherwise act on this one.
+    const fresh = app.cloneNode(); app.replaceWith(fresh); app = fresh;
     const at = (p) => new URL(p, location.href).href, d = app.contentDocument;
     d.open(); d.write(source.replace("<html ", "<html data-theme=\"light\" ").replace("<head>", () => "<head><base href=\"" + at("../") + "\"><script src=\"" + at("stand-in.js") + "\"><\/script>")); d.close();
   }
@@ -222,7 +225,7 @@ button:focus-visible { outline: 3px solid var(--lamp); outline-offset: 2px; }
     $("box").textContent = ""; $("box").className = ""; $("mic").className = ""; $("mic").textContent = "Microphone off"; $("pointer").classList.remove("press");
     look("all"); point(620, 640); mark(from);
     try {
-      await new Promise((r, no) => { onReady = r; load().catch(no); });
+      await new Promise((r, no) => { onReady = r; load(mine).catch(no); });
       alive(mine); await order("fast", { on: fast });
       if (!fast) await rest(mine, 900);
       for (let i = 0; i < STEPS.length; i++) {
