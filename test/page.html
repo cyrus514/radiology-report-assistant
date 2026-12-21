@@ -42,6 +42,7 @@ async function open(script, extra) {
   };
   window.stubClaude = script ? { use: (name) => x.hang ? new Promise(() => {}) : Promise.resolve(name === "sample" ? sample : name === "dictation" ? x.dictation || null : name === "desktop" ? x.desktop || null : null) } : undefined;
   if (x.saved) window.stubClaude.hot = { data: x.saved };
+  if (x.hot) window.stubClaude.hot = x.hot;
   // A fresh frame each time. Timers left by the previous page would otherwise act on this one.
   const fresh = frame.cloneNode(); frame.replaceWith(fresh); frame = fresh;
   const d = frame.contentDocument; d.open();
@@ -312,7 +313,7 @@ async function open(script, extra) {
   check("old drafts start with French speech and recommendations on", p.$("spoken").value === "fr" && p.$("recommendations").checked);
   check("Dictate stays visible without the service", !p.$("mic").hidden && !p.$("mic-impression").hidden);
   p.$("mic").click();
-  check("explains voice typing and focuses the box", /Chrome.*Edge.*main window.*Windows\+H/.test(p.$("status").textContent) && frame.contentDocument.activeElement === p.$("findings"));
+  check("explains voice typing and focuses the box", /Chrome.*Edge.*main Claude window.*Windows\+H/.test(p.$("status").textContent) && frame.contentDocument.activeElement === p.$("findings"));
   p.$("more").open = true; p.$("mic-impression").click();
   check("fallback in the conclusion", frame.contentDocument.activeElement === p.$("impression"));
   const oldView = { mode: "claude", reports: [{ findings: [], impression: ["Tear."], uses: [] }],
@@ -338,7 +339,8 @@ async function open(script, extra) {
   speech.partial({ text: "words" });
   check("partial under findings", p.$("partial").textContent === "words" && !p.$("partial-impression").textContent);
   p.$("mic-impression").click(); await wait(30);
-  check("other button only stops", languages.length === 1 && !p.$("copy").disabled && !p.$("partial").textContent);
+  check("one press moves the dictation to another box", languages.length === 2 && p.$("copy").disabled && !p.$("partial").textContent && p.$("mic-impression-label").textContent === "Stop" && p.$("mic-label").textContent === "Dictate");
+  p.$("mic-impression").click(); await wait(30); check("and the same button stops it", !p.$("copy").disabled); languages.pop();
   p.$("spoken").value = "en"; input("spoken");
   check("speech choice leaves report fresh", !p.$("copy").disabled && p.$("stale").hidden);
   p.$("clear").click(); await wait(30);
@@ -373,6 +375,33 @@ async function open(script, extra) {
     p.$("mic-impression").click(); await wait(20);
     check("dictation error " + code, !p.$("mic-impression").hidden && message.test(p.$("status").textContent));
   }
+
+  /* A microphone that takes its time, like the real one: a start waits until the last session has finished. */
+  const real = { words: "last words.", onPartial() {}, onFinal(f) { real.final = f; }, onState(f) { real.state = f; }, on: "idle", idle: Promise.resolve(), starts: 0,
+    set(state, reason) { real.on = state; real.state({ state, reason }); },
+    async start() { if (real.on === "listening") return; real.starts++; await real.idle; real.set("starting"); await wait(30); real.set("listening"); },
+    stop() { if (real.on !== "listening") return real.idle; real.set("finishing"); return real.idle = wait(60).then(() => { if (real.words) real.final({ text: real.words }); real.set("idle", "stopped"); }); } };
+  let release; p = await open(async () => new Promise((r) => { release = r; }), { dictation: real });
+  const boxes = [...frame.contentDocument.querySelectorAll("input[type=text], input[type=search], textarea")];
+  const micOf = (box) => frame.contentDocument.querySelector('.mic[aria-controls="' + box.id + '"]');
+  check("every box has a Dictate button", boxes.length >= 9 && boxes.every(micOf), boxes.filter((b) => !micOf(b)).map((b) => b.id).join());
+  p.type(""); p.$("more").open = true;
+  for (const box of boxes.filter((b) => b.id !== "side-name" && b.id !== "reply")) {
+    box.value = ""; real.words = "Genou."; micOf(box).click(); await until(() => real.on === "listening", "listens for " + box.id); micOf(box).click();
+    await until(() => real.on === "idle", "stops for " + box.id); check("words land in " + box.id, box.value === "Genou.", box.value);
+  }
+  check("a dictated search filters the library", /MRI knee/.test(p.$("lib-list").textContent) && !/MRI brain/.test(p.$("lib-list").textContent));
+  p.$("findings").value = p.$("exam").value = ""; real.words = "Déchirure."; p.$("mic").click(); await until(() => real.on === "listening", "first box");
+  micOf(p.$("exam")).click(); real.words = ""; await wait(5);
+  check("shows at once where the words will go", frame.contentDocument.activeElement === p.$("exam"));
+  await until(() => real.on === "listening" && micOf(p.$("exam")).textContent === "Stop", "second box listens after one press");
+  real.final({ text: "IRM." }); check("last words stay in the first box, new ones go to the second", p.$("exam").value === "IRM." && !/IRM/.test(p.$("findings").value));
+  micOf(p.$("exam")).click(); await until(() => real.on === "idle", "second box stops");
+  p.type("IRM du genou."); p.$("go").click(); await until(() => p.calls.length === 1, "writing"); p.$("mic").click();
+  check("Dictate while writing says why it waits", /being written/.test(p.$("status").textContent), p.$("status").textContent); p.$("stop").click();
+  let arrive; p = await open(async () => REPORT, { dictation: new Promise((r) => { arrive = r; }) });
+  p.$("mic").click(); check("says that the microphone is loading", /loading/.test(p.$("status").textContent)); arrive(real); await wait(30);
+  check("and when it is ready", /Ready/.test(p.$("status").textContent), p.$("status").textContent);
 
   const sentence = "No further imaging follow-up is required.";
   const reply = "@@REPORT\n@@TITLE Ultrasound\n@@FINDINGS\nGallbladder: 3 mm polyp.\n@@IMPRESSION\n- Gallbladder polyp. " + sentence +
@@ -541,22 +570,32 @@ async function open(script, extra) {
     const w = Object.assign({ state: "ok", key: "w1", text: "", log: [], granted: "granted", known: true, spawned: 0, files: {} }, more);
     let out, exit;
     const send = (m) => { const s = JSON.stringify(m) + "\n"; out(s.slice(0, 9)); out(s.slice(9)); };
-    w.emit = () => send({ event: "text", state: w.state, key: w.key, text: w.state === "ok" ? w.text : "" });
-    w.set = (o) => { Object.assign(w, o); w.emit(); };
-    w.candidate = (box) => send({ event: "candidate", process: w.process, box });
+    w.version = 1;
+    w.emit = (watch = w.watch) => send({ event: "text", watch, version: w.version, state: w.state, key: w.key, text: w.state === "ok" ? w.text : "" });
+    w.set = (o) => { Object.assign(w, o); w.version++; w.emit(); };
+    w.candidate = (box, watch = w.watch) => send({ event: "candidate", watch, process: w.process, box });
     w.crash = () => exit(1, null);
     const answer = (m) => {
       w.log.push(m); const reply = (o) => send(Object.assign({ id: m.id, ok: true }, o));
       if (m.cmd === "apps") reply({ apps: [{ process: "chrome", name: "Google Chrome" }, { process: "Medifilm", name: "Medifilm", known: w.known }] });
       else if (m.cmd === "watch") {
-        w.process = m.process;
+        w.process = m.process; w.watch = m.id;
+        if (w.hold) return;
         if (!m.box && !(w.known && m.process === "Medifilm")) return reply({ ok: false, reason: "pick" });
         w.level = m.box ? m.box.level : "direct"; reply({ level: w.level }); if (w.level !== "clipboard") w.emit();
+      } else if (m.cmd === "check") {
+        reply({ ok: m.key === w.key && m.version === w.version && m.expect === w.text && w.state === "ok" });
       } else if (m.cmd === "insert") {
+        if (w.pending) { w.finish = () => { w.pending = false; answer(m); }; return; }
+        if (w.mismatch) { w.text = "New words dictated during insertion."; reply({ ok: false, reason: "mismatch", text: m.text }); return w.set({}); }
+        if (w.upper) { w.upper = false; w.text = m.text.toUpperCase(); return reply({ ok: false, reason: "mismatch", after: w.text, text: m.text, version: ++w.version }); }
         if (w.refuse) return reply({ ok: false, reason: w.refuse });
+        if (w.die) { w.die = false; return exit(1, null); }
+        if (w.slow) { w.slow = false; const late = m.text.replace(/≥/g, ">="); setTimeout(() => w.set({ text: late }), 60); return reply({ ok: false, reason: "unsure", text: late }); }
         if (w.state !== "ok" || m.key !== w.key || m.expect !== w.text) return reply({ ok: false, reason: "changed" });
-        w.text = m.text; reply({ after: w.text });
-      } else { if (m.cmd === "pick") w.process = m.process; reply({}); }
+        w.text = m.text; reply({ after: w.text, version: ++w.version });
+      } else if (m.cmd === "voice") { w.voice = (w.voice || 0) + 1; w.voiceBox = frame.contentDocument.activeElement.id; reply({ language: "en", languages: w.languages || ["en"] }); }
+      else { if (m.cmd === "pick") { w.process = m.process; w.watch = m.id; } reply({}); }
     };
     const perms = () => ({ "full-access": w.granted, overlay: w.granted, shortcuts: w.granted });
     w.api = {
@@ -566,7 +605,7 @@ async function open(script, extra) {
       app: { dock: { setIcon: async () => ({}) } }, globalShortcut: { register: async (k, f) => { w.shortcut = f; return true; } },
       fs: { mkdir: async () => {}, writeFile: async (f, s) => { w.files[f] = s; } },
       childProcess: { spawn: (c, a) => {
-        w.spawned++; w.args = a; setTimeout(() => out('{"event":"ready"}\r\n'), 10);
+        w.spawned++; w.args = a; setTimeout(() => { out('{"event":"rea'); out('dy"}\r\n'); }, 10);
         return { stdout: { on: (_, f) => { out = f; } }, stdin: { write: async (s) => { if (/[^\x00-\x7e]/.test(s)) w.raw = true; const m = JSON.parse(s); setTimeout(() => answer(m), 5); } }, on: (e, f) => { if (e === "exit") exit = f; }, kill: async () => {} };
       } }
     };
@@ -582,6 +621,10 @@ async function open(script, extra) {
   await until(() => p.$("side-apps").querySelectorAll("button").length === 2, "lists the open programs");
   check("stays on top", w.options.alwaysOnTop === true);
   check("the helper file is the one that was tested", /RRW\.Helper/.test(Object.values(w.files)[0]) && w.args.includes("RemoteSigned"));
+  p.$("mic-app").click(); await until(() => w.voice === 1, "Dictate works in the side window, through Windows");
+  await until(() => p.$("mic-app-label").textContent === "Stop", "shows that it listens");
+  check("the cursor is in the box, and a missing Windows language is explained", w.voiceBox === "side-name" && /in English.*For French, first add/.test(p.$("status").textContent), p.$("status").textContent);
+  p.$("side-name").blur(); p.$("mic-app").click(); await wait(20); check("the same button stops it", w.voice === 1 && p.$("mic-app-label").textContent === "Dictate");
   p.$("side-name").value = "medi film"; p.$("side-name").dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true }));
   check("a spoken name finds the program", p.$("side-apps").textContent === "Medifilm");
   p.$("side-apps").querySelector("button").click();
@@ -630,7 +673,30 @@ async function open(script, extra) {
   await until(() => !p.$("side-insert").disabled && p.$("chip").textContent === "From your dictation", "second try");
   p.$("side-insert").click(); await until(() => /nothing was written/.test(p.$("side-note").textContent), "explains a refused insertion");
   check("a refused insertion leaves the dictation alone", w.text === said);
+  check("a changed box needs a new approval even if the words came back", p.$("side-insert").disabled);
+  check("a rejected request leaves a way to retry", seen("side-card"));
+  if (p.$("side-insert").disabled) {
+    w.set({ text: said }); await until(() => seen("side-card"), "offers to remake after a change"); p.$("side-make").click();
+    await until(() => !p.$("side-insert").disabled, "can put the new report in");
+  }
+  w.refuse = ""; w.die = true; p.$("side-insert").click();
+  await until(() => w.spawned === 2 && /Listening|already/.test(p.$("side-line").textContent + p.$("side-ask").textContent), "restarts after a crash during an insertion");
+  check("the warning about an unconfirmed insertion stays", /couldn't confirm/.test(p.$("side-note").textContent), p.$("side-note").textContent);
+  check("a lost watch cannot authorise writing after restart", p.$("side-insert").disabled);
+  if (p.$("side-insert").disabled) {
+    await until(() => seen("side-card"), "offers the text after restart"); p.$("side-make").click();
+  }
+  await until(() => !p.$("side-insert").disabled, "a fresh report can go in after a restart");
+  w.slow = true; p.$("side-insert").click(); await until(() => w.text !== said, "a slow program");
+  await until(() => p.$("side-insert").textContent === "In Medifilm" && seen("side-undo"), "a late insertion is recognised, with Undo");
+  p.$("side-undo").click(); await until(() => w.text === said && !p.$("side-insert").disabled, "Undo after a late insertion");
   w.set({ state: "disabled" }); check("explains a locked box", /locked/.test(p.$("side-line").textContent) && p.$("side-insert").disabled);
+  w.set({ state: "ok" }); check("the same words in the next exam do not take the last report", p.$("side-insert").disabled && /Copy report/.test(p.$("side-note").textContent));
+  p = await open(async () => SHORT_REPORT, { desktop: windows().api, side: '{"apps":null,"current":5}' });
+  await until(() => p.$("side-apps").querySelectorAll("button").length === 2, "damaged settings do not stop the window");
+  w = windows({ granted: "prompt" }); p = await open(async () => SHORT_REPORT, { desktop: w.api });
+  await until(() => seen("side-allow"), "permission before a double click"); p.$("side-allow-go").click(); p.$("side-allow-go").click();
+  await until(() => p.$("side-apps").querySelectorAll("button").length === 2, "one start"); check("a double click starts one helper", w.spawned === 1);
 
   w = windows({ known: false });
   p = await open(async () => SHORT_REPORT, { desktop: w.api });
@@ -652,11 +718,127 @@ async function open(script, extra) {
   w.set({ state: "ok", key: "copy7", text: said }); check("copied text is offered at once", seen("side-card")); p.$("side-make").click();
   await until(() => p.$("chip").textContent === "From your dictation", "report from copied text");
   check("only Copy in this mode", !seen("side-insert") && !seen("side-undo") && !p.$("copy").disabled);
+  check("explains the manual copy step", /Copy report/.test(p.$("side-line").textContent));
+
+  const review = async (extra = {}, page = {}, result = SHORT_REPORT) => {
+    w = windows({ text: said, ...extra });
+    p = await open(async () => result, { desktop: w.api, side: memory, ...page });
+    await until(() => seen("side-card"), "offers existing dictation");
+    p.$("side-make").click(); await until(() => seen("side-insert") && !p.$("side-insert").disabled, "draft for insertion");
+  };
+  let snapshot;
+  await review({}, { hot: { snapshot: (fn) => { snapshot = fn; } } }, SHORT_REPORT + "\n@@REMEMBER\n- Always include the history of lung cancer.\n@@END");
+  say("Shorter. MRN 111222333.");
+  check("side text never goes into a reload snapshot", !/genou|111222333|meniscus/i.test(JSON.stringify(snapshot()) || ""));
+  p.$("answer").click(); await until(() => p.calls.length === 2 && !p.$("go").disabled, "side feedback");
+  check("identifiers in feedback stay local", !p.calls[1].prompt.includes("111222333"));
+  check("a preference is learned as on the page", /lung cancer/.test(testStorage.getItem("rrw-learned-v1")) && /saved/.test(p.$("status").textContent), p.$("status").textContent);
+  testStorage.setItem("rrw-learned-v1", "[]");
+  p.$("side-all").click(); p.$("exam").value = "Knee. MRN 222333444"; p.$("go").click();
+  await until(() => p.calls.length === 3 && !p.$("go").disabled, "write from All options");
+  check("identifiers in manual fields stay local", !p.calls[2].prompt.includes("222333444"));
+  p.type(said + " Pas de kyste."); p.$("go").click(); await until(() => !p.$("go").disabled, "a corrected dictation");
+  check("a corrected dictation can still go in", !p.$("side-insert").disabled, p.$("side-note").textContent);
+  p.type("CT abdomen. No collections."); p.$("go").click(); await until(() => !p.$("go").disabled, "manual replacement");
+  check("a different manual dictation cannot use the previous destination", !seen("side-insert") || p.$("side-insert").disabled);
+  p.$("example").click(); await wait(20);
+  check("the example can never replace a dictation", !seen("side-insert") || p.$("side-insert").disabled);
+  p.$("clear").click(); await wait(20); p.type("CT chest. Normal lungs."); p.$("go").click();
+  await until(() => !p.$("go").disabled, "manual report after Clear");
+  check("Clear detaches the old destination", !seen("side-insert") || p.$("side-insert").disabled);
+
+  w = windows({ text: said });
+  p = await open(async () => { throw { code: "not_granted" }; }, { desktop: w.api, side: memory });
+  await until(() => seen("side-card"), "basic side report"); p.$("side-make").click();
+  await until(() => !p.$("copy").disabled, "basic side report ready");
+  p.$("side-all").click(); p.type("MRI knee. MRN 123456. Mild effusion."); p.$("go").click();
+  await until(() => !p.$("go").disabled, "local formatting after filtering");
+  check("basic formatting stays usable after filtering", !p.$("copy").disabled && !/123456/.test(p.$("report").textContent));
+
+  await review();
+  w.set({ text: "CT abdomen. No mass." }); w.set({ text: said });
+  check("an intervening dictation invalidates the report for good", p.$("side-insert").disabled);
+  await review();
+  w.set({ text: said });
+  check("a different revision of identical words is a new exam", p.$("side-insert").disabled && seen("side-card"));
+  await review({ mismatch: true });
+  p.$("side-insert").click(); await wait(40);
+  check("a failed insertion never offers to Undo over new words", !seen("side-undo") && !/^In /.test(p.$("side-insert").textContent) && seen("side-note"));
+  check("the exact original is available for recovery after a mismatch", p.$("side-original") && seen("side-original") && p.$("side-original").textContent.includes(said));
+  await review({ upper: true });
+  p.$("side-insert").click(); await until(() => seen("side-undo"), "Undo when a program changed the look of the report");
+  check("says that the report looks different", /differs/.test(p.$("side-note").textContent), p.$("side-note").textContent);
+  p.$("side-undo").click(); await until(() => w.text === said, "the dictation comes back");
+  await review(); w.state = "hung"; w.emit(); check("waits while the program stalls", p.$("side-insert").disabled);
+  w.state = "ok"; w.emit(); check("and goes on after a stall", !p.$("side-insert").disabled, p.$("side-note").textContent);
+  await review({ pending: true });
+  p.$("side-insert").click(); await wait(20); p.$("clear").click(); w.finish(); await wait(50);
+  check("Clear cannot discard Undo while insertion is pending", seen("side-undo"));
+  await review();
+  p.$("side-insert").click(); await until(() => seen("side-undo"), "Undo is available before a change");
+  const sent = w.log.find((m) => m.cmd === "insert");
+  check("insertion is time limited and tied to the source revision", sent.version === 1 && sent.deadline > Date.now());
+  w.set({ text: w.text });
+  check("Undo cannot overwrite another identical report", !seen("side-undo"));
+  w = windows({ text: said });
+  p = await open(async () => SHORT_REPORT, { desktop: w.api, side: memory });
+  await until(() => seen("side-card"), "prompt before a polling gap");
+  w.text = "An unobserved edit."; p.$("side-make").click(); await wait(100);
+  check("a change before Make cancels sending", !p.calls.length && /changed/.test(p.$("side-line").textContent));
+  await review({ slow: true });
+  p.$("side-insert").click(); await wait(25); w.set({ state: "disabled" }); w.state = "ok"; await wait(100);
+  check("a late report after a lock cannot restore Undo", !seen("side-undo") && seen("side-note"));
+  await review({ slow: true });
+  p.$("side-insert").click(); await wait(25); w.state = "hung"; w.emit(); w.state = "ok"; await until(() => seen("side-undo"), "a late report is recognised after the stall that delayed it");
+
+  w = windows({ text: said });
+  p = await open(async () => SHORT_REPORT, { desktop: w.api, side: memory });
+  await until(() => seen("side-card"), "ready before a stall"); w.set({ state: "hung" }); w.shortcut(); await wait(30);
+  check("no request while the box is stalled", !seen("side-card") && !p.calls.length);
+  w = windows({ text: "1234-567-890 AB" });
+  p = await open(async () => SHORT_REPORT, { desktop: w.api, side: memory });
+  await until(() => seen("side-card"), "identifiers alone"); p.$("side-make").click();
+  check("explains when nothing can be sent", !p.calls.length && /identifier/i.test(p.$("side-status").textContent + p.$("side-line").textContent));
+  w = windows({ hold: true });
+  p = await open(async () => SHORT_REPORT, { desktop: w.api });
+  await until(() => p.$("side-apps").querySelector("button"), "a slow watch");
+  const buttons = p.$("side-apps").querySelectorAll("button");
+  buttons[1].click(); buttons[0].click(); await wait(25);
+  check("only one choice during opening", !seen("side-choose") && w.log.filter(m => m.cmd === "watch").length === 1);
+  w.hold = false; w.crash(); await wait(150);
+  check("a crashed watch does not break the next helper", w.spawned === 2 && (seen("side-choose") || seen("side-pick") || /Listening/.test(p.$("side-line").textContent)));
+  w = windows({ text: "" });
+  p = await open(async () => SHORT_REPORT, { desktop: w.api, side: memory });
+  await until(() => /Listening/.test(p.$("side-line").textContent), "empty before a stale event");
+  w.text = said; w.emit(w.watch - 1);
+  check("an obsolete watch cannot supply dictation", /Listening/.test(p.$("side-line").textContent));
+  p.$("side-change").click(); await wait(25); w.crash(); await wait(150);
+  check("a restart while choosing never resumes the previous program", seen("side-choose"));
+  w = windows({ text: said });
+  p = await open(async () => SHORT_REPORT, { desktop: w.api, side: memory, dictation: mic });
+  await until(() => seen("side-card"), "report offered before microphone starts");
+  p.$("side-all").click(); p.$("mic").click(); w.shortcut(); await wait(180);
+  check("a new report cannot take the last words of a live microphone", !p.calls.length);
+  p.$("mic").click(); await wait(180);
+  check("the question returns when the microphone stops", seen("side-card"));
+  w = windows({ known: false });
+  p = await open(async () => SHORT_REPORT, { desktop: w.api, dictation: mic });
+  await until(() => p.$("side-apps").querySelector("button"), "list before dictating the program name");
+  p.$("mic-app").click(); p.$("side-apps").querySelector("button").click(); await wait(180);
+  check("the app microphone is stopped before hiding its button", seen("side-pick") && p.$("mic-app-label").textContent === "Dictate");
+  w.candidate({ level: "direct" }, w.watch - 1);
+  check("an old candidate cannot be confirmed", !seen("side-yes"));
+  w = windows({ granted: "prompt" });
+  w.api.permissions.state = async () => ({ "full-access": w.granted, overlay: "denied" });
+  w.api.permissions.request = async () => { w.granted = "granted"; };
+  p = await open(async () => SHORT_REPORT, { desktop: w.api });
+  await until(() => seen("side-allow"), "prompt even without overlay"); p.$("side-allow-go").click(); await wait(100);
+  check("rechecks permission when only the overlay was denied", w.spawned === 1);
 
   w = windows({ granted: "prompt", answer: "denied" });
   p = await open(async () => SHORT_REPORT, { desktop: w.api });
   await until(() => seen("side-allow"), "permission step"); p.$("side-allow-go").click(); await wait(60);
-  check("a refusal runs nothing", !w.spawned && seen("side-allow"));
+  check("a refusal runs nothing and is explained", !w.spawned && seen("side-allow") && /wasn't allowed/.test(p.$("side-line").textContent));
   let installs = 0;
   p = await open(async () => SHORT_REPORT, { desktop: { install: { state: async () => "available", request: async () => { installs++; return "installed"; } } } });
   await wait(30); check("in a browser the page is unchanged", !seen("side") && seen("in") && seen("library") && !seen("side-insert"));

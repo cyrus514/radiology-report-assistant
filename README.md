@@ -7,17 +7,19 @@ Leave out patient identifiers. Claude receives speech when you use its microphon
 ## Dictating
 
 1. Clear the example or previous draft. Choose the spoken language (French by default) separately from the report language (English by default).
-2. Press **Dictate** beside **Exam, findings and conclusion**. To dictate a separate **Conclusion**, open the separate fields. Press either microphone button to stop. If the service is unavailable, type, paste or use Windows+H on Windows.
+2. Every text box has a **Dictate** button. Press it, speak, and press it again to stop. Pressing the one of another box moves on to that box. While a report is being written, dictation waits.
+   - Claude's dictation works in Chrome, Edge and the main Claude window, not in a pop-out window. There, press Windows+H on Windows, type or paste.
+   - In the installed side window the button opens Windows voice typing. It listens in the language of your Windows keyboard. Windows+Space changes it, if the other language is installed in Windows. Microsoft processes the speech.
 3. Check the transcript. The main box needs text even if you use the separate fields. **Write report** waits for the last words. If it can't confirm dictation has ended, check the text and try again.
 
 ## As a side window on Windows
 
-In the Claude desktop app for Windows, **Install as app** turns the page into a window that stays beside the program you dictate in. Claude asks you to allow it, again after each update.
+In the Claude desktop app for Windows, **Install as app** turns the page into a window that stays beside the program you dictate in. Claude asks you to allow it, again after each update. Without access you can still use **All options** and **Copy report**.
 
 1. Say, type or choose the program, for example MediFilm. MediFilm's report box is known. For other programs, click in the box where your dictation appears and confirm the outlined one. The choice is remembered.
 2. Dictate as usual. About four seconds after you stop, the window asks whether to make the report, in which language, and whether to check recommendations. Ctrl+Shift+F9 does the same as **Make report**.
 3. Read the report. Answer or give feedback in the same box as on the page. **All options** shows everything else.
-4. **Put in** replaces the dictated text in the program. **Undo** gives it back. The window never signs, saves or closes an exam.
+4. Check that the right exam is open. **Put in** replaces the dictated text in the program. **Undo** gives it back while the box still holds the report. The window never signs, saves or closes an exam.
 
 | The program has | Dictation is noticed | The report goes in |
 | --- | --- | --- |
@@ -25,7 +27,7 @@ In the Claude desktop app for Windows, **Install as app** turns the page into a 
 | a text field that Windows accessibility can read and fill, as in many web pages | by itself | with **Put in** |
 | anything else, such as Word documents and Remote Desktop | when you copy it | when you paste it |
 
-Before writing, the helper checks that the same box still holds exactly the text the report came from. If another exam is open or the text changed, it writes nothing. It never reads password boxes. Health card, telephone and file numbers and birth dates in usual formats are taken out before the text goes to Claude. **Names are not recognised.** The dictated text isn't saved by the app. The choice of program and box is.
+Before writing, the helper checks that the same box still holds exactly the text the report came from. If another exam is open or the text changed, it writes nothing. It can't recognise the patient, only the box and its text. If it can't confirm a change, look in the program. **Original dictation for this draft** keeps your words. It never reads password boxes. Health card, telephone and file numbers and birth dates in usual formats are taken out before the text goes to Claude, but some can be missed. **Names are not recognised.** The dictated text isn't saved by the app. The choice of program and box is.
 
 The helper is a PowerShell script that the app copies to `.radiology-report-writer` in your user folder. It runs only while the window is open and has no network code. Test it with an invented exam in your own program before using it for real ones.
 
