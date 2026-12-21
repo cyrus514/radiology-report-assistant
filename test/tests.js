@@ -50,8 +50,9 @@
       impression: ["Tear. MRI recommended.", "Effusion."], added: [{ id: "practice", text: "MRI recommended." }], check: ["Side."] });
     same("a report survives being sent back for an update", R.parse(R.toTagged(drafted)).reports[0], Object.assign({}, drafted, { findings: [{ heading: "Menisci", text: "Tear. Effusion." }] }));
     const p3 = R.buildPrompt(notes, [], { talk: [{ asked: [], reply: "Shorter conclusion." }], current: [drafted], learned: ["Keep the conclusion to 2 bullets."] });
-    check("feedback goes with the current report and learned preferences", p3.includes("CURRENT REPORT\n@@REPORT") && p3.includes("Reply: Shorter conclusion.") && p3.includes("@@REMEMBER") && p3.includes("- Keep the conclusion to 2 bullets."));
-    check("no preference is requested without feedback", !p.includes("@@REMEMBER") && !p.includes("WRITING PREFERENCES"));
+    check("feedback goes with the current report and learned preferences", p3.includes("CURRENT REPORT\n@@REPORT") && p3.includes("Reply: Shorter conclusion.") && p3.includes("@@REMEMBER") && p3.includes("1. Keep the conclusion to 2 bullets."));
+    check("corrections are lessons, patient facts are not", p3.includes("work out what you got wrong and why") && p3.includes("State the general rule, never this case") && p3.includes("replaces N |"));
+    check("no preference is requested without feedback", !p.includes("@@REMEMBER") && !p.includes("EARLIER FEEDBACK"));
     const learnt = R.parse(R.toTagged(drafted) + "\n@@REMEMBER\n- Use short bullets.\n@@END");
     same("reads a preference after the report", [learnt.remember, learnt.reports.length, learnt.done], [["Use short bullets."], 1, true]);
     same("an empty question list is not a question", R.parse(R.toTagged(drafted) + "\n@@QUESTIONS\n- none\n@@END").questions, []);

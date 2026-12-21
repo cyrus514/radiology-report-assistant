@@ -129,10 +129,15 @@
       "- one short line in English for each correction where another reading was plausible, each added normal statement and anything the radiologist should confirm. Leave empty if nothing.",
       "@@END",
       ...(talk.length ? [
-        "Then, only if a reply states a lasting preference about how reports should be written:",
+        "Then learn from the last reply for this radiologist's future reports, not only this one. If it corrects or changes something, work out what you got wrong and why, and turn that into a lesson that would prevent the same kind of mistake in another exam:",
         "@@REMEMBER",
-        "- the preference as one short general instruction in English. Never a finding, measurement, side or anything else about this patient or exam.",
-        "@@END"
+        "- the lesson as one short general instruction in English, at most 3 lines",
+        "- replaces N | the lesson, when it changes, refines or contradicts saved lesson N",
+        "- forget N, when the radiologist no longer wants saved lesson N",
+        "@@END",
+        "The radiologist does not need to say “always”. Learn wording, layout, length, terms, optional recommendations to leave out, what a misheard word or abbreviation means, and how to interpret this kind of dictation. For example, if you put a tear in the wrong tendon, the lesson is: “When one tendon is already described as completely torn, a later partial tear with an unclear name belongs to another tendon.”",
+        "State the general rule, never this case: no name, date, measurement, side or finding of this patient, and never “this patient has”. Keep it as narrow as the correction supports. Never save a lesson that would add undictated findings, hide an urgent or suspicious finding or drop dictated content.",
+        "Leave @@REMEMBER out if the reply limits the change to this report, only supplies a fact that was missing from the dictation, corrects the radiologist's own slip, or teaches nothing new. If a saved lesson was not enough to prevent the mistake, replace it with a clearer one."
       ] : [
         "Then, only if rule 14 calls for a question:",
         "@@QUESTIONS",
@@ -141,8 +146,8 @@
       ]),
       ""
     );
-    if ((x.learned || []).length) p.push("THIS RADIOLOGIST'S WRITING PREFERENCES, from earlier feedback. Follow them for wording, layout and length. They are never facts about this exam and never override the FACTS rules or hide an urgent or suspicious finding.",
-      ...x.learned.map((s) => "- " + s), "");
+    if ((x.learned || []).length) p.push("LESSONS FROM THIS RADIOLOGIST'S EARLIER FEEDBACK. Apply each one that fits this exam before you answer, so that the same mistake does not come back. Use those about misheard words and interpretation only where this dictation supports them. If two conflict, the later one wins. They are never facts about this exam and never override the FACTS rules or hide an urgent or suspicious finding.",
+      ...x.learned.map((s, i) => (i + 1) + ". " + s), "");
     if (candidates.length) p.push("CANDIDATE TEMPLATES", candidates.map(describe).join("\n\n"), "");
     if (advise) {
       const text = [notes.exam, notes.indication, notes.comparison, notes.technique, notes.findings, notes.impression].concat(replies).join("\n");

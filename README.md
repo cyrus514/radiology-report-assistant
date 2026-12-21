@@ -78,7 +78,7 @@ The assistant sits beside the program you already dictate in. It waits for you t
     <td valign="top">
       <img src="docs/images/feedback.png" alt="The feedback box asks for two points at most, and the preference is saved below it.">
       <h3>Tell it what to change</h3>
-      Answer, correct or complain in one box, by voice if you like. Lasting preferences are remembered for your next reports, and you can remove any of them.
+      Answer, correct or complain in one box, by voice if you like. It works out what it got wrong and saves a general rule for your next reports. You see each rule and can remove it.
     </td>
   </tr>
   <tr>
