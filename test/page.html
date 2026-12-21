@@ -312,7 +312,7 @@ async function open(script, extra) {
   check("old drafts start with French speech and recommendations on", p.$("spoken").value === "fr" && p.$("recommendations").checked);
   check("Dictate stays visible without the service", !p.$("mic").hidden && !p.$("mic-impression").hidden);
   p.$("mic").click();
-  check("explains voice typing and focuses the box", /Chrome.*Edge.*main window.*Windows\+H/.test(p.$("status").textContent) && frame.contentDocument.activeElement === p.$("findings"));
+  check("explains voice typing and focuses the box", /Chrome.*Edge.*main Claude window.*Windows\+H/.test(p.$("status").textContent) && frame.contentDocument.activeElement === p.$("findings"));
   p.$("more").open = true; p.$("mic-impression").click();
   check("fallback in the conclusion", frame.contentDocument.activeElement === p.$("impression"));
   const oldView = { mode: "claude", reports: [{ findings: [], impression: ["Tear."], uses: [] }],
@@ -338,7 +338,8 @@ async function open(script, extra) {
   speech.partial({ text: "words" });
   check("partial under findings", p.$("partial").textContent === "words" && !p.$("partial-impression").textContent);
   p.$("mic-impression").click(); await wait(30);
-  check("other button only stops", languages.length === 1 && !p.$("copy").disabled && !p.$("partial").textContent);
+  check("one press moves the dictation to another box", languages.length === 2 && p.$("copy").disabled && !p.$("partial").textContent && p.$("mic-impression-label").textContent === "Stop" && p.$("mic-label").textContent === "Dictate");
+  p.$("mic-impression").click(); await wait(30); check("and the same button stops it", !p.$("copy").disabled); languages.pop();
   p.$("spoken").value = "en"; input("spoken");
   check("speech choice leaves report fresh", !p.$("copy").disabled && p.$("stale").hidden);
   p.$("clear").click(); await wait(30);
@@ -373,6 +374,33 @@ async function open(script, extra) {
     p.$("mic-impression").click(); await wait(20);
     check("dictation error " + code, !p.$("mic-impression").hidden && message.test(p.$("status").textContent));
   }
+
+  /* A microphone that takes its time, like the real one: a start waits until the last session has finished. */
+  const real = { words: "last words.", onPartial() {}, onFinal(f) { real.final = f; }, onState(f) { real.state = f; }, on: "idle", idle: Promise.resolve(), starts: 0,
+    set(state, reason) { real.on = state; real.state({ state, reason }); },
+    async start() { if (real.on === "listening") return; real.starts++; await real.idle; real.set("starting"); await wait(30); real.set("listening"); },
+    stop() { if (real.on !== "listening") return real.idle; real.set("finishing"); return real.idle = wait(60).then(() => { if (real.words) real.final({ text: real.words }); real.set("idle", "stopped"); }); } };
+  let release; p = await open(async () => new Promise((r) => { release = r; }), { dictation: real });
+  const boxes = [...frame.contentDocument.querySelectorAll("input[type=text], input[type=search], textarea")];
+  const micOf = (box) => frame.contentDocument.querySelector('.mic[aria-controls="' + box.id + '"]');
+  check("every box has a Dictate button", boxes.length >= 9 && boxes.every(micOf), boxes.filter((b) => !micOf(b)).map((b) => b.id).join());
+  p.type(""); p.$("more").open = true;
+  for (const box of boxes.filter((b) => b.id !== "side-name" && b.id !== "reply")) {
+    box.value = ""; real.words = "Genou."; micOf(box).click(); await until(() => real.on === "listening", "listens for " + box.id); micOf(box).click();
+    await until(() => real.on === "idle", "stops for " + box.id); check("words land in " + box.id, box.value === "Genou.", box.value);
+  }
+  check("a dictated search filters the library", /MRI knee/.test(p.$("lib-list").textContent) && !/MRI brain/.test(p.$("lib-list").textContent));
+  p.$("findings").value = p.$("exam").value = ""; real.words = "Déchirure."; p.$("mic").click(); await until(() => real.on === "listening", "first box");
+  micOf(p.$("exam")).click(); real.words = ""; await wait(5);
+  check("shows at once where the words will go", frame.contentDocument.activeElement === p.$("exam"));
+  await until(() => real.on === "listening" && micOf(p.$("exam")).textContent === "Stop", "second box listens after one press");
+  real.final({ text: "IRM." }); check("last words stay in the first box, new ones go to the second", p.$("exam").value === "IRM." && !/IRM/.test(p.$("findings").value));
+  micOf(p.$("exam")).click(); await until(() => real.on === "idle", "second box stops");
+  p.type("IRM du genou."); p.$("go").click(); await until(() => p.calls.length === 1, "writing"); p.$("mic").click();
+  check("Dictate while writing says why it waits", /being written/.test(p.$("status").textContent), p.$("status").textContent); p.$("stop").click();
+  let arrive; p = await open(async () => REPORT, { dictation: new Promise((r) => { arrive = r; }) });
+  p.$("mic").click(); check("says that the microphone is loading", /loading/.test(p.$("status").textContent)); arrive(real); await wait(30);
+  check("and when it is ready", /Ready/.test(p.$("status").textContent), p.$("status").textContent);
 
   const sentence = "No further imaging follow-up is required.";
   const reply = "@@REPORT\n@@TITLE Ultrasound\n@@FINDINGS\nGallbladder: 3 mm polyp.\n@@IMPRESSION\n- Gallbladder polyp. " + sentence +
@@ -558,7 +586,8 @@ async function open(script, extra) {
         if (w.slow) { w.slow = false; const late = m.text.replace(/≥/g, ">="); setTimeout(() => w.set({ text: late }), 60); return reply({ ok: false, reason: "unsure", text: late }); }
         if (w.state !== "ok" || m.key !== w.key || m.expect !== w.text) return reply({ ok: false, reason: "changed" });
         w.text = m.text; reply({ after: w.text });
-      } else { if (m.cmd === "pick") w.process = m.process; reply({}); }
+      } else if (m.cmd === "voice") { w.voice = (w.voice || 0) + 1; w.voiceBox = frame.contentDocument.activeElement.id; reply({ language: "en", languages: w.languages || ["en"] }); }
+      else { if (m.cmd === "pick") w.process = m.process; reply({}); }
     };
     const perms = () => ({ "full-access": w.granted, overlay: w.granted, shortcuts: w.granted });
     w.api = {
@@ -584,6 +613,10 @@ async function open(script, extra) {
   await until(() => p.$("side-apps").querySelectorAll("button").length === 2, "lists the open programs");
   check("stays on top", w.options.alwaysOnTop === true);
   check("the helper file is the one that was tested", /RRW\.Helper/.test(Object.values(w.files)[0]) && w.args.includes("RemoteSigned"));
+  p.$("mic-app").click(); await until(() => w.voice === 1, "Dictate works in the side window, through Windows");
+  await until(() => p.$("mic-app-label").textContent === "Stop", "shows that it listens");
+  check("the cursor is in the box, and a missing Windows language is explained", w.voiceBox === "side-name" && /in English.*For French, first add/.test(p.$("status").textContent), p.$("status").textContent);
+  p.$("side-name").blur(); p.$("mic-app").click(); await wait(20); check("the same button stops it", w.voice === 1 && p.$("mic-app-label").textContent === "Dictate");
   p.$("side-name").value = "medi film"; p.$("side-name").dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true }));
   check("a spoken name finds the program", p.$("side-apps").textContent === "Medifilm");
   p.$("side-apps").querySelector("button").click();

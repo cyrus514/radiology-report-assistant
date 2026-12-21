@@ -129,7 +129,8 @@ try {
     [void](Send-Fake 'focus password'); Test-That 'never offers a password box' (-not (Wait-Event { param($m) $m.event -eq 'candidate' } 2500))
     [void](Send-Fake 'focus wpf'); $m = Wait-Event { param($m) $m.event -eq 'candidate' }; Test-That 'finds a box through accessibility' ($m.box.level -eq 'accessible' -and $m.box.id -eq 'report') ($m | ConvertTo-Json -Compress)
     [void](Send-Fake 'focus wpfsecret'); Test-That 'never offers a WPF password box' (-not (Wait-Event { param($m) $m.event -eq 'candidate' } 2500))
-    [void](Send-Fake 'focus memo'); [void](Invoke-Helper @{ cmd = 'watch'; process = 'powershell'; box = @{ level = 'clipboard' } }); $script:events.Clear()
+    [void](Send-Fake 'focus memo'); Test-That 'never opens voice typing in the dictation program' ((Invoke-Helper @{ cmd = 'voice' }).reason -eq 'elsewhere')
+    [void](Invoke-Helper @{ cmd = 'watch'; process = 'powershell'; box = @{ level = 'clipboard' } }); $script:events.Clear()
     [void](Send-Fake 'copy Copied dictation.'); $m = Wait-Event { param($m) $m.event -eq 'text' }; Test-That 'sees text copied in the chosen program' ($m.text -eq 'Copied dictation.') $m.text
     [void](Invoke-Helper @{ cmd = 'watch'; process = 'someone-else'; box = @{ level = 'clipboard' } }); $script:events.Clear()
     [void](Send-Fake 'copy Private.'); Test-That 'ignores text copied anywhere else' (-not (Wait-Event { param($m) $m.event -eq 'text' } 1500))

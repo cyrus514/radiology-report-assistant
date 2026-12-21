@@ -50,12 +50,12 @@
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("slow")), 45000);
       let up = false;
-      started = () => { up = true; clearTimeout(timer); resolve(); };
+      started = () => { up = true; A.voice = () => tell({ cmd: "voice" }); clearTimeout(timer); resolve(); };
       mine.stdout.on("data", (chunk) => { if (child === mine) hear(chunk); });
       const end = () => {
         clearTimeout(timer); reject(new Error("ended"));
         if (child !== mine) return;
-        child = null; Object.values(waiting).forEach((f) => f({ ok: false, reason: "stopped" }));
+        child = null; A.voice = null; Object.values(waiting).forEach((f) => f({ ok: false, reason: "stopped" }));
         if (up) restart();
       };
       mine.on("exit", end); mine.on("error", end);
@@ -67,7 +67,7 @@
     if (crashes.length > 3) { fail(); return; }
     try { await startHelper(); await resume(true); } catch (e) { fail(); }
   }
-  function fail() { if (child) { const c = child; child = null; Promise.resolve(c.kill()).catch(() => {}); } stage = "failed"; render(); }
+  function fail() { A.voice = null; if (child) { const c = child; child = null; Promise.resolve(c.kill()).catch(() => {}); } stage = "failed"; render(); }
 
   /* ---------- choosing the program and its box ---------- */
   async function choose() {

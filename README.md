@@ -7,7 +7,9 @@ Leave out patient identifiers. Claude receives speech when you use its microphon
 ## Dictating
 
 1. Clear the example or previous draft. Choose the spoken language (French by default) separately from the report language (English by default).
-2. Press **Dictate** beside **Exam, findings and conclusion**. To dictate a separate **Conclusion**, open the separate fields. Press either microphone button to stop. If the service is unavailable, type, paste or use Windows+H on Windows.
+2. Every text box has a **Dictate** button. Press it, speak, and press it again to stop. Pressing the one of another box moves on to that box. While a report is being written, dictation waits.
+   - Claude's dictation works in Chrome, Edge and the main Claude window, not in a pop-out window. There, press Windows+H on Windows, type or paste.
+   - In the installed side window the button opens Windows voice typing. It listens in the language of your Windows keyboard. Windows+Space changes it, if the other language is installed in Windows. Microsoft processes the speech.
 3. Check the transcript. The main box needs text even if you use the separate fields. **Write report** waits for the last words. If it can't confirm dictation has ended, check the text and try again.
 
 ## As a side window on Windows
