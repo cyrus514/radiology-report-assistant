@@ -192,7 +192,7 @@
   /* ---------- feedback ---------- */
   const LEARNED = "rrw-learned-v1";
   let learned = [];
-  try { learned = JSON.parse(localStorage.getItem(LEARNED) || "[]").filter((s) => typeof s === "string"); } catch (e) { learned = []; }
+  function loadLearned() { try { learned = JSON.parse(localStorage.getItem(LEARNED) || "[]").filter((s) => typeof s === "string"); } catch (e) { learned = []; } renderLearned(); }
   function saveLearned() { try { localStorage.setItem(LEARNED, JSON.stringify(learned)); } catch (e) { /* storage can be off */ } renderLearned(); }
   function renderLearned() {
     $("learned").hidden = !learned.length;
@@ -204,19 +204,27 @@
       li.append(el("span", null, s), b); return li;
     }));
   }
-  /* Only general wording preferences. A size or a side belongs to one patient and must never reach the next report. */
-  function learn(list) {
-    const same = window.RRWText.fold, before = learned.length;
-    list.filter((s) => s.length <= 200 && R.isGeneral(s)).slice(0, 3).forEach((s) => {
-      if (learned.some((x) => same(x) === same(s)) || (side && window.RRWSide.hideIdentifiers(s).hidden)) return;
-      learned = learned.concat(s);
+  /* Only general lessons. A size, a side or an identifier belongs to one patient and must never reach the next report.
+     sent: the numbered list Claude saw. Returns what to tell the radiologist, or "". */
+  function learn(list, sent) {
+    const same = window.RRWText.fold, added = [];
+    let forgot = false, refused = false;
+    list.slice(0, 3).forEach((line) => {
+      const change = /^(?:replaces?\s+#?(\d+)\s*[|:]\s*(.+)|forget\s+#?(\d+)\.?)$/i.exec(line);
+      const old = change && sent[(change[1] || change[3]) - 1], s = change ? change[2] : line;
+      if (change && !s) { if (learned.includes(old)) { learned = learned.filter((x) => x !== old); forgot = true; } return; }
+      if (s.length > 300 || !R.isGeneral(s) || window.RRWSide.hideIdentifiers(s).hidden) { refused = true; return; }
+      const rest = learned.filter((x) => x !== old);
+      if (rest.some((x) => same(x) === same(s))) { if (rest.length < learned.length) { learned = rest; forgot = true; } return; }
+      learned = rest.concat(s); added.push(s);
     });
-    const added = learned.length > before;
-    learned = learned.slice(-20);
-    if (added) saveLearned();
-    return added;
+    learned = learned.slice(-40);
+    if (added.length || forgot) saveLearned();
+    return added.length ? "Learned for the next reports: " + added.map((s) => "“" + s + "”").join(" ") : forgot ? "The old lesson is no longer used." : refused ? "A lesson wasn't saved because it looked tied to this patient." : "";
   }
-  renderLearned();
+  loadLearned();
+  // The installed window and a browser tab can be open together.
+  addEventListener("storage", (e) => { if (e.key === LEARNED) loadLearned(); });
   $("reply").addEventListener("input", () => { if (ctl) ctl.abort(); });
 
   /* ---------- matching ---------- */
@@ -336,7 +344,8 @@
       setStatus(current.length ? "Updating the report…" : list.length ? "Writing the report…" : "Writing without a template…", false, at);
       let due = false, latest = "";
       const draw = () => { due = false; if (ctl !== mine || mine.signal.aborted || view.mode !== "writing" || isStale()) return; const p = R.parse(latest); if (p.reports.length) { view.reports = p.reports; renderView(); } };
-      const prompt = R.buildPrompt(rules.length ? n : Object.assign({}, n, { recommendations: false }), list, { locked, rules, talk, current, learned });
+      const sent = learned.slice();
+      const prompt = R.buildPrompt(rules.length ? n : Object.assign({}, n, { recommendations: false }), list, { locked, rules, talk, current, learned: sent });
       const res = await orStop(s(prompt, { signal: mine.signal, onText: ({ text }) => { latest = text; if (!due) { due = true; requestAnimationFrame(draw); } } }), mine.signal);
       if (mine.signal.aborted || isStale()) throw { code: "cancelled" };
       const said = [n.exam, n.indication, n.comparison, n.technique, n.findings, n.impression].join("\n");
@@ -350,8 +359,8 @@
         const off = !n.recommendations || !rules.length;
         show({ mode: "claude", incomplete, from: requestFrom, reports: out.reports, questions: incomplete ? [] : out.questions.slice(0, 2), talk, language: n.language, said, other, off, flags: reportFlags(out.reports, said, other, off, talk) });
         $("reply").value = "";
-        const kept = !incomplete && reply && learn(out.remember);
-        setStatus(incomplete ? "Incomplete report." : !reply ? "Done. Read it through before you sign." : kept ? "Updated. Your preference is saved for the next reports." : "Updated. Read it through before you sign.", incomplete, at);
+        const lesson = !incomplete && reply ? learn(out.remember, sent) : "";
+        setStatus(incomplete ? "Incomplete report." : !reply ? "Done. Read it through before you sign." : lesson ? "Updated. " + lesson : "Updated. Read it through before you sign.", incomplete, at);
       } else if (out.questions.length) {
         // After a reply, the report it was about stays on screen.
         show(current.length ? Object.assign({}, before, { questions: out.questions.slice(0, 2) }) : { mode: "questions", from: requestFrom, language: n.language, talk, questions: out.questions.slice(0, 2) });

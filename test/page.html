@@ -27,6 +27,7 @@ async function open(script, extra) {
   const store = new Map();
   window.testStorage = { getItem: (key) => store.get(key) || null, setItem: (key, value) => store.set(key, value) };
   if (x.side) testStorage.setItem("rrw-side-v1", x.side);
+  if (x.learned) testStorage.setItem("rrw-learned-v1", JSON.stringify(x.learned));
   if (x.draft) testStorage.setItem("rrw-draft-v1", JSON.stringify(x.draft));
   const html = (await (await fetch("../index.html")).text()).replace(/<link [^>]*>/g, "");
   const calls = [];
@@ -99,15 +100,34 @@ async function open(script, extra) {
   await until(() => /^Updated/.test(p.$("status").textContent), "updates the report");
   check("feedback carries the current report", p.calls[1].prompt.includes("CURRENT REPORT") && p.calls[1].prompt.includes("Reply: left, shorter conclusion"));
   check("feedback changes the report and clears the box", !p.$("report").querySelector("ul") && !p.$("reply").value && p.$("q-box").hidden && !p.$("copy").disabled);
-  check("learns the preference but not the patient's finding", !p.$("learned").hidden && testStorage.getItem("rrw-learned-v1") === '["Use one bullet."]' && /preference is saved/.test(p.$("status").textContent));
+  check("learns the preference but not the patient's finding", !p.$("learned").hidden && testStorage.getItem("rrw-learned-v1") === '["Use one bullet."]' && /Learned for the next reports: “Use one bullet\.”$/.test(p.$("status").textContent));
   say("9 mm confirmed"); p.$("answer").click();
   await until(() => p.calls.length === 3 && !p.$("go").disabled, "updates twice");
-  check("keeps the first reply and the preference", p.calls[2].prompt.includes("Reply: left, shorter") && p.calls[2].prompt.includes("- Use one bullet."));
+  check("keeps the first reply and the preference", p.calls[2].prompt.includes("Reply: left, shorter") && p.calls[2].prompt.includes("1. Use one bullet."));
   check("flags a side that contradicts the answer", /says right/.test(p.$("flag-list").textContent));
   p.$("clear").click(); await wait(40);
   check("Clear hides the box and keeps preferences", p.$("questions").hidden && !p.$("learned").hidden);
   p.$("learned-list").querySelector("button").click();
   check("a preference can be removed", p.$("learned").hidden && testStorage.getItem("rrw-learned-v1") === "[]");
+
+  /* feedback keeps improving the saved list */
+  const lessons = ["- “Bluetooth medius” means gluteus medius.", "- replaces 1 | Use one or two bullets.\n- replaces 2 | The tear is 9 mm.", "- forget 1", "- replaces 9 | Put the effusion last.", "- Quote file MRN 111222333."];
+  p = await open(async (prompt, o, n) => REPORT + (n === 1 ? "" : "\n@@REMEMBER\n" + lessons[n - 2] + "\n@@END"), { learned: ["Use one bullet."] });
+  p.type("IRM du genou. Déchirure de 9 mm."); p.$("go").click();
+  await until(() => p.$("chip").textContent === "From your dictation", "writes with a saved lesson");
+  check("a first report uses what was learned", p.calls[0].prompt.includes("1. Use one bullet.") && !p.calls[0].prompt.includes("@@REMEMBER"));
+  const teach = async (n) => { say("feedback " + n); p.$("answer").click(); await until(() => p.calls.length === n + 1 && !p.$("go").disabled, "lesson " + n); return testStorage.getItem("rrw-learned-v1"); };
+  let saved = await teach(1);
+  check("a misheard word is learned", saved === '["Use one bullet.","“Bluetooth medius” means gluteus medius."]', saved);
+  saved = await teach(2);
+  check("a changed preference replaces the old one, a patient's size replaces nothing", saved === '["“Bluetooth medius” means gluteus medius.","Use one or two bullets."]', saved);
+  saved = await teach(3);
+  check("a preference can be dropped by feedback", saved === '["Use one or two bullets."]' && /no longer used/.test(p.$("status").textContent), saved);
+  saved = await teach(4);
+  check("a wrong number removes nothing", saved === '["Use one or two bullets.","Put the effusion last."]', saved);
+  saved = await teach(5);
+  check("a file number is never learned", !/111222333/.test(saved) && /wasn't saved/.test(p.$("status").textContent), saved);
+  testStorage.setItem("rrw-learned-v1", "[]");
 
   p = await open(async (prompt, o, n) => { if (n === 2) throw { code: "upstream_error" }; return n === 1 ? REPORT : "@@QUESTIONS\n- What size?\n@@END"; });
   p.type("IRM du genou gauche, 9 mm."); p.$("go").click();
@@ -732,7 +752,7 @@ async function open(script, extra) {
   check("side text never goes into a reload snapshot", !/genou|111222333|meniscus/i.test(JSON.stringify(snapshot()) || ""));
   p.$("answer").click(); await until(() => p.calls.length === 2 && !p.$("go").disabled, "side feedback");
   check("identifiers in feedback stay local", !p.calls[1].prompt.includes("111222333"));
-  check("a preference is learned as on the page", /lung cancer/.test(testStorage.getItem("rrw-learned-v1")) && /saved/.test(p.$("status").textContent), p.$("status").textContent);
+  check("a preference is learned as on the page", /lung cancer/.test(testStorage.getItem("rrw-learned-v1")) && /Learned/.test(p.$("status").textContent), p.$("status").textContent);
   testStorage.setItem("rrw-learned-v1", "[]");
   p.$("side-all").click(); p.$("exam").value = "Knee. MRN 222333444"; p.$("go").click();
   await until(() => p.calls.length === 3 && !p.$("go").disabled, "write from All options");
