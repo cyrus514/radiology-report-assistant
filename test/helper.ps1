@@ -223,9 +223,9 @@ try {
     Test-That 'does not remember an id that changes with every window' ($m.box.id -eq '') $m.box.id
     [void](Invoke-Helper @{ cmd = 'watch'; process = 'powershell'; pickKey = $m.key; box = $m.box }); $first = Wait-Event { param($m) $m.state -eq 'ok' }
     Test-That 'follows the box that was clicked' ($first.key -eq $m.key) $first.key
-    [void](Send-Fake 'type other Next exam.'); [void](Send-Fake 'show memo 0'); [void](Send-Fake 'show other 1')
+    [void](Send-Fake 'replace other Next exam.'); [void](Send-Fake 'show memo 0'); [void](Send-Fake 'show other 1')
     $next = Wait-Event { param($m) $m.state -eq 'ok' -and $m.text -eq 'Next exam.' }
-    Test-That 'finds the box of the next exam without being shown again' ($next -and $next.key -ne $first.key)
+    Test-That 'finds the box of the next exam without being shown again' ($next -and $next.key -ne $first.key) ($next | ConvertTo-Json -Compress)
     [void](Send-Fake 'show other 0'); [void](Send-Fake 'show memo 1')
     [void](Invoke-Helper @{ cmd = 'pick'; process = 'powershell' }); $script:events.Clear()
     [void](Send-Fake 'focus second'); $m = Wait-Event { param($m) $m.event -eq 'candidate' }; Test-That 'tells two boxes apart' ($m.box.index -eq 1 -and $m.box.count -ge 2) ($m | ConvertTo-Json -Compress)
