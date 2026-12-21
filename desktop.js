@@ -179,13 +179,13 @@
 
   /* ---------- putting the report back ---------- */
   const WHY = {
-    changed: "The text in {app} is no longer the dictation this report came from, so nothing was written. Make the report again, or use Copy report.",
+    changed: "The box changed or the request expired, so nothing was written. Check the exam and make the report again, or use Copy report.",
     missing: "The text box in {app} is closed, so nothing was written.",
     disabled: "The text box in {app} is locked, so nothing was written.", readonly: "The text box in {app} is locked, so nothing was written.",
     hung: "{app} isn't responding, so nothing was written.", toolong: "The report is too long for the text box in {app}. Nothing was written.",
     characters: "{app} can't hold a character in this report. Nothing was written. Use Copy report.",
     look: "The text in {app} differs in capitals or spacing from what was sent. Read it there, or press Undo.",
-    mismatch: "The text in {app} differs from what was sent. Check it there before you continue. Undo here is off."
+    mismatch: "The text in {app} isn't the report that was sent. Check it there before you continue. Undo here is off."
   };
   let noted = { text: "", err: false };
   function note(text, err) { noted = { text: text.replace(/\{app\}/g, app ? app.name : "the app"), err: !!err }; }
@@ -209,6 +209,7 @@
       } else {
         if (r.reason === "unsure") mine.late = { text: r.text, report: undo ? "" : text };
         else if (!["toolong", "characters", "hung"].includes(r.reason)) mine.gone = true;
+        if (r.reason === "changed" && !mine.put && track.state === "ok") track.phase = "found";
         note(WHY[r.reason] || "I couldn't confirm the change in {app}. It may arrive late. Check there before continuing.", true);
       }
     }
@@ -225,6 +226,8 @@
     if (stage === "failed") return "The Windows helper stopped or couldn't start. Close this window and open it again. You can still use All options and Copy report.";
     if (stage === "choose") return problem;
     if (stage === "pick") return "";
+    if (checking) return "Checking the dictation in " + name + "…";
+    if (placing) return "Writing in " + name + ". Wait a moment before editing or switching exams.";
     if (app.level === "clipboard") return "Copy your dictation in " + name + " (Ctrl+C). I'll pick it up. After review, press Copy report and paste it there.";
     if (track.stalled) return name + " isn't responding.";
     return { missing: "I don't see the text box in " + name + ". Open the report window there.", disabled: "The text box in " + name + " is locked. Open an exam to dictate.",

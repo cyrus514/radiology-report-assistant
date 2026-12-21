@@ -270,7 +270,7 @@
   const lines = (s) => s.split(/\n|;/).map((x) => x.trim().replace(/^(?:-\s+|[*•]\s*)/, "")).filter(Boolean).map(sentence);
   function useBasic(n, why) {
     const r = Object.assign(R.emptyReport(), { title: n.exam, indication: n.indication && sentence(n.indication), comparison: n.comparison && sentence(n.comparison), technique: n.technique && sentence(n.technique), findings: lines(n.findings).map((text) => ({ heading: "", text })), impression: lines(n.impression) });
-    show({ mode: "basic", from: textOf(n), reports: [r], flags: r.impression.length ? [] : ["No conclusion was written separately. Check that the report has one before signing."], note: why + " Basic formatting expands some abbreviations. Check them before copying. There is no translation, template or recommendation check." });
+    show({ mode: "basic", from: requestFrom, reports: [r], flags: r.impression.length ? [] : ["No conclusion was written separately. Check that the report has one before signing."], note: why + " Basic formatting expands some abbreviations. Check them before copying. There is no translation, template or recommendation check." });
   }
 
   /* ---------- Claude ---------- */
@@ -297,6 +297,7 @@
   /* reply: apply the feedback box to the current report instead of starting again. */
   async function write(reply, fromSide) {
     if (ctl || resetting) return;
+    let filtered;
     const mine = ctl = new AbortController(), before = view, at = reply ? microphones[2] : null;
     $("go").disabled = $("answer").disabled = $("copy").disabled = true; $("stop").hidden = false; setStatus(reply ? "Reading your feedback…" : "Reading the dictation…", false, at);
     try {
@@ -315,7 +316,7 @@
       if (side) {
         const clean = (s) => window.RRWSide.hideIdentifiers(s).text;
         TEXT.forEach((k) => { n[k] = clean(n[k]); });
-        text = clean(text);
+        text = clean(text); filtered = n;
       }
       if (reply && !text && current.length) { setStatus("Nothing to change. The report stays as it is.", false, at); return; }
       const talk = reply ? (before.talk || []).concat({ asked: before.questions, reply: text }) : [];
@@ -360,7 +361,7 @@
     } catch (err) {
       if (ctl !== mine) return;
       const code = err && err.code;
-      if (UNAVAILABLE.includes(code) && !reply) { sample = null; useBasic(readForm(), "Claude wasn't allowed for this page."); setStatus(""); }
+      if (UNAVAILABLE.includes(code) && !reply) { sample = null; useBasic(filtered || readForm(), "Claude wasn't allowed for this page."); setStatus(""); }
       else { show(before); setStatus(code === "cancelled" ? "Stopped." : (ERR[code] || ERR.upstream_error).replace("Write report", reply ? $("answer").textContent : fromSide ? "Make report" : "Write report"), code !== "cancelled", at); }
     } finally {
       if (ctl === mine) { ctl = null; requestFrom = ""; $("go").disabled = false; $("stop").hidden = true; renderStale(); }

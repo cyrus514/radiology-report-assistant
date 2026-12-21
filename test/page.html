@@ -674,6 +674,7 @@ async function open(script, extra) {
   p.$("side-insert").click(); await until(() => /nothing was written/.test(p.$("side-note").textContent), "explains a refused insertion");
   check("a refused insertion leaves the dictation alone", w.text === said);
   check("a changed box needs a new approval even if the words came back", p.$("side-insert").disabled);
+  check("a rejected request leaves a way to retry", seen("side-card"));
   if (p.$("side-insert").disabled) {
     w.set({ text: said }); await until(() => seen("side-card"), "offers to remake after a change"); p.$("side-make").click();
     await until(() => !p.$("side-insert").disabled, "can put the new report in");
@@ -745,6 +746,14 @@ async function open(script, extra) {
   p.$("clear").click(); await wait(20); p.type("CT chest. Normal lungs."); p.$("go").click();
   await until(() => !p.$("go").disabled, "manual report after Clear");
   check("Clear detaches the old destination", !seen("side-insert") || p.$("side-insert").disabled);
+
+  w = windows({ text: said });
+  p = await open(async () => { throw { code: "not_granted" }; }, { desktop: w.api, side: memory });
+  await until(() => seen("side-card"), "basic side report"); p.$("side-make").click();
+  await until(() => !p.$("copy").disabled, "basic side report ready");
+  p.$("side-all").click(); p.type("MRI knee. MRN 123456. Mild effusion."); p.$("go").click();
+  await until(() => !p.$("go").disabled, "local formatting after filtering");
+  check("basic formatting stays usable after filtering", !p.$("copy").disabled && !/123456/.test(p.$("report").textContent));
 
   await review();
   w.set({ text: "CT abdomen. No mass." }); w.set({ text: said });

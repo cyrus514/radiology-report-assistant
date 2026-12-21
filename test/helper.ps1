@@ -162,6 +162,10 @@ try {
   Test-That 'a lock and unlock during insertion cannot authorise Undo' (!$r.ok -and !$r.after -and $r.reason -eq 'mismatch')
   $m = Wait-Event { param($m) $m.state -eq 'ok' } 1800
   Test-That 'the new exam really holds the same text' ($m.text -eq 'Identical text in a new exam.') $m.text
+  [void](Send-Fake 'delay memo')
+  $r = Invoke-Helper @{ cmd = 'insert'; key = $m.key; expect = $m.text; text = 'Slow report.' }
+  Test-That 'a timed out change is uncertain' ($r.reason -eq 'unsure' -and !$r.after) $r.reason
+  Test-That 'and is seen when it arrives' ([bool](Wait-Event { param($m) $m.text -eq 'Slow report.' }))
   [void](Send-Fake 'show memo 0'); Test-That 'reports a closed window' ([bool](Wait-Event { param($m) $m.state -eq 'missing' })); [void](Send-Fake 'show memo 1')
 
   $second = @{ level = 'direct'; window = 'FakeTwoBoxes'; class = 'Edit'; id = ''; index = 1 }

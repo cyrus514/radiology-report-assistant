@@ -31,6 +31,7 @@ public static class FakeApps {
   static readonly Proc Wnd = delegate (IntPtr h, uint m, IntPtr w, IntPtr l) {
     if (m == 0x0111 && ((w.ToInt64() >> 16) & 0xFFFF) == 0x300) {
       changes++; // EN_CHANGE: how a program learns that its text changed
+      if (delay) { delay = false; Thread.Sleep(5400); }
       if (retitle) SetWindowTextA(h, "Report * " + changes); // many programs mark a changed document in the title
       if (upper && GetWindowTextLengthA(l) > 0) { upper = false; StringBuilder s = new StringBuilder(4000); SendMessageA(l, 0x0D, (IntPtr)4000, s); SendMessageW(l, 0x0C, IntPtr.Zero, s.ToString().ToUpper()); }
       if (lockAgain) { lockAgain = false; EnableWindow(l, false); EnableWindow(l, true); }
@@ -38,7 +39,7 @@ public static class FakeApps {
     return DefWindowProcA(h, m, w, l);
   };
   static int changes;
-  static bool lockAgain, retitle, upper;
+  static bool lockAgain, retitle, upper, delay;
   [DllImport("user32.dll", CharSet = CharSet.Ansi)] static extern bool SetWindowTextA(IntPtr h, string s);
   [DllImport("user32.dll", CharSet = CharSet.Ansi)] static extern IntPtr SendMessageA(IntPtr h, uint m, IntPtr w, StringBuilder l);
   [DllImport("user32.dll")] static extern int GetWindowTextLengthA(IntPtr h);
@@ -67,6 +68,7 @@ public static class FakeApps {
     else if (a[0] == "thread") { Console.Out.WriteLine(GetCurrentThreadId()); Console.Out.Flush(); return; }
     else if (a[0] == "lockagain") lockAgain = true;
     else if (a[0] == "retitle") retitle = rest == "1";
+    else if (a[0] == "delay") delay = true;
     else if (a[0] == "upper") upper = true;
     else if (a[0] == "handleid") SetWindowLongW(h, -12, h.ToInt32()); // as Delphi and .NET do
     else if (a[0] == "duplicate") {
