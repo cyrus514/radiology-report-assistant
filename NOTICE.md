@@ -28,6 +28,11 @@ The last two fields of each rule in `library/recommendations.txt` record its bas
 
 These labels describe the source material used to prepare the rules. They do not certify the generated advice. Claude is asked to mark an exam suggested outside the rules as usual practice. Check the source, the clinical context and local standards before accepting a suggestion.
 
+## Pictures
+
+- The radiologist in `docs/images/hero.jpg` and `docs/images/people.jpg` is not a real person. The pictures were made with an AI image generator, and screenshots of the app were placed on the screens.
+- The X-ray in `docs/images/hero.jpg` is [Anteroposterior glenoid (Grashey view) X-ray of a normal shoulder](https://commons.wikimedia.org/wiki/File:Anteroposterior_glenoid_(Grashey_view)_X-ray_of_a_normal_shoulder.jpg) by Mikael Häggström, from Wikimedia Commons, under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). It is not the exam described in the sample report.
+
 ## Other sources
 
 - RadShare (<https://radshare.net/templates>): used for comparison. Not an independently verified guideline.
