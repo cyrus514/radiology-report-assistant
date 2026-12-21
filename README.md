@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/hero.png" alt="Radiology Report Assistant. Drawing of a radiologist with a headset at a desk, seen from behind, with a shoulder scan on one screen and the assistant beside a dictation app on the other." width="100%">
+  <img src="docs/images/hero.jpg" alt="Radiology Report Assistant. A radiologist with a headset at a desk, seen from behind, with a shoulder X-ray on one screen and the assistant beside a dictation app on the other." width="100%">
 </p>
 
 <h1 align="center">Radiology Report Assistant</h1>
@@ -37,9 +37,9 @@ The assistant sits beside the program you already dictate in. It waits for you t
   <img src="docs/images/demo.png" alt="A 33-second recording. A shoulder MRI is dictated in French, one press makes an English report, spoken feedback shortens the conclusion to two points, and one press puts the report back in the dictation app." width="100%">
 </picture>
 
-<img src="docs/images/people.png" alt="Three drawings. A radiologist speaks findings in French. A hand points at the finished English report. The radiologist asks for two points at most in the conclusion." width="100%">
+<img src="docs/images/people.jpg" alt="Three pictures. A radiologist speaks findings in French. A hand points at the finished English report. The radiologist asks for two points at most in the conclusion." width="100%">
 
-> Every exam shown here is made up. The screens are the real app, with a stand-in for the dictation program and reports prepared in advance. The people are drawings.
+> Every exam shown here is made up. The screens are the real app, with a stand-in for the dictation program and reports prepared in advance. The radiologist is not a real person: those pictures were made with AI. The shoulder X-ray is real and in the public domain ([credit](NOTICE.md#pictures)).
 
 ## What it does
 
