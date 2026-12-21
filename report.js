@@ -7,7 +7,7 @@
   const STYLE = {
     concise: "Concise: short standard fragments where radiologists normally use them, full sentences only for positive findings.",
     standard: "Standard: the usual mix of short normal statements and full sentences for positive findings.",
-    detailed: "Full sentences throughout. Longer sentences must not add any facts."
+    detailed: "Full sentences in the findings; the impression stays short. Longer sentences must not add any facts."
   };
 
   function describe(t) {
@@ -39,9 +39,11 @@
     return hits.sort((a, b) => b.score - a.score).slice(0, 12).map((h) => h.rule);
   }
 
-  /* notes: the form; candidates: templates, best first; extra: {locked, qa:[{q,a}], rules} */
+  /* notes: the form; candidates: templates, best first;
+     extra: {locked, rules, talk: [{asked: [question], reply}], current: [report], learned: [preference]} */
   function buildPrompt(notes, candidates, extra) {
-    const x = extra || {}, fr = notes.language === "fr", qa = x.qa || [];
+    const x = extra || {}, fr = notes.language === "fr", talk = x.talk || [], current = x.current || [];
+    const replies = talk.map((t) => t.reply);
     const advise = notes.recommendations !== false;
     const p = [];
     p.push(
@@ -51,11 +53,11 @@
       "The dictation often comes from speech recognition, in French, English or a mix.",
       "",
       "FACTS",
-      "1. Use only facts from the dictation and answers. Never invent measurements, sides, levels, severity, comparisons, diagnoses or categories. " +
+      "1. Use only facts from the dictation and the radiologist's replies. Never invent measurements, sides, levels, severity, comparisons, diagnoses or categories. " +
         (advise ? "The only additions allowed are " + (notes.normals ? "normal statements under rule 10 and " : "") + "recommendations under rule 12."
           : (notes.normals ? "The only additions allowed are normal statements under rule 10. " : "") + "Never add recommendations."),
-      "2. Keep every number, unit, side and level exactly. Dates are day/month/year; write the month as a word.",
-      "3. Silently fix obvious speech-recognition errors when the right medical word is clear from the context. If it is not clear, ask.",
+      "2. Keep every number, unit, side and level exactly. Dates are day/month/year; write the month as a word. The one exception is a physically impossible measurement, such as a 90 cm kidney: leave the number out and ask for the right value.",
+      "3. Read the whole dictation and interpret it as an experienced radiologist would before calling anything unclear. Settle garbled or ambiguous words from anatomy, the other findings and elimination, and correct them. For example, once the supraspinatus is described as completely torn, a partial tear of the “tendon scapulaire” is in the subscapularis, not the supraspinatus.",
       "4. Remove remarks meant for the typist, but follow any editing instruction in the dictation, including corrections and the language asked for.",
       "5. Expand abbreviations into standard terms.",
       "",
@@ -83,22 +85,24 @@
         : "10. Do not write normal statements for structures that were not mentioned.",
       "",
       "IMPRESSION",
-      "11. Keep it short: the affected levels or structures and the key findings only, most important first. The detail stays in the findings; do not repeat it.",
+      "11. The referring doctor must get the answer in one look. Synthesize; never restate the findings one by one. Write 1 to 3 bullets, most important first, each a short phrase of about 12 words or fewer. Use a 4th or 5th, at most 5, only for a finding that needs its own urgent action or follow-up.",
+      "Name the diagnosis with its structure, side or level, and its severity if that matters. Use one bullet per level or structure and combine related findings in it. When there is a significant finding, mild degenerative changes and trivial incidental findings such as a simple cyst stay in the findings only, even if the dictated conclusion lists them. Leave out normal results, secondary signs, descriptions, and measurements unless the size itself drives management (a nodule, a mass, an aneurysm). A normal exam gets one short line. Never drop an urgent or suspicious finding to save space.",
+      "For example, findings that describe a complex medial meniscus tear with its extent, full-thickness medial cartilage loss, osteophytes, a moderate effusion and a small Baker cyst become only: “Complex medial meniscus tear.” and “Advanced medial compartment osteoarthritis.”",
       advise ? [
-        "12. Preserve the meaning of a dictated conclusion or write one from the findings without new interpretation. Keep every dictated recommendation with its meaning. Compare it with the applicable guidance. If the interval, exam or urgency clearly differs, keep it as dictated and add one @@CHECK line explaining the difference.",
-        "Only for a finding without a recommendation, add one short separate sentence to that finding's impression item if it changes what the referring doctor does: urgent action, a necessary test or follow-up, or avoiding needless follow-up of a benign finding often followed for nothing. For the last case use wording like “No further imaging follow-up is required.”",
+        "12. Condense a dictated conclusion the same way without changing its meaning, or write one from the findings without adding a diagnosis. Keep every dictated recommendation with its meaning. Compare it with the applicable guidance. If the interval, exam or urgency clearly differs, keep it as dictated and add one @@CHECK line explaining the difference.",
+        "Only for a finding without a recommendation, add one short separate sentence to that finding's impression item if it changes what the referring doctor does: urgent action, a necessary test or follow-up, or avoiding needless follow-up of a benign finding often followed for nothing. Never add a bullet for a trivial finding just to say this. For the last case use wording like “No further imaging follow-up is required.”",
         "At most 2 added recommendations per report, one short sentence each, most important first. Give only the key next step, never an exhaustive list. None for normal exams, plain degenerative changes, known or already treated disease, stable or negated findings. Never add “clinical correlation recommended”.",
         "Use only applicable guidance. Beyond the list you may suggest another exam when it clearly answers the question raised by the findings, for example thin-section temporal bone CT for a tegmen tympani defect with pneumocephalus and otomastoiditis.",
         "If risk, age, menopausal status, cancer history or another needed fact is missing, use short conditional wording or omit the recommendation and add a @@CHECK line. Never invent the fact or ask a question just for this.",
         "If rules conflict or leave a gap, omit the uncertain addition and flag it under @@CHECK. Put rule ids only under @@ADDED."
-      ].join("\n") : "12. Keep every dictated recommendation wherever it was dictated. Preserve the dictated conclusion or write one from the findings without new interpretation or advice.",
+      ].join("\n") : "12. Keep every dictated recommendation wherever it was dictated. Condense a dictated conclusion the same way without changing its meaning, or write one from the findings without adding a diagnosis or advice.",
       "Keep recommendations in the report's language. Never cite references or name a guideline, society, paper or the literature in the report, even if the wording has to be shorter or less specific.",
       "",
       "INCOMPLETE OR CONTRADICTORY DICTATION",
       "13. Never leave brackets, blanks or placeholders in a report.",
-      qa.length
-        ? "14. You already asked questions and the answers are below. Write the report now. Where an answer is blank, leave that detail out without comment."
-        : "14. If something essential is contradictory, unfinished or unintelligible (the side differs between sections, a sentence stops midway, a breast imaging assessment that requires a BI-RADS category lacks one), do not write a report. Ask up to 3 short questions instead. Do not ask about a missing indication, comparison or technique, or about details that are simply absent.",
+      talk.length
+        ? "14. Your earlier questions and the radiologist's replies are below. Write the report now and ask nothing more. Leave out any detail that is still unsettled."
+        : "14. Always write the report. Never hold it back for a question. Usually ask nothing. Only if the dictation contradicts itself, stops midway, gives an impossible measurement or lacks a required BI-RADS category, nothing in it settles the point, and the answer changes the diagnosis, side, level or management: leave that detail out of the report and ask about it after the report. At most 2 short questions. The radiologist may ignore them. Never ask what the dictation already answers, about wording, about a missing indication, comparison or technique, or about details that are simply absent. Send questions alone only if no report at all can be written.",
       "",
       "LAYOUT",
       "15. Write one report per exam, each with its own impression. Abdominal and pelvic ultrasound done together make one report, and so do a mammogram and a breast ultrasound.",
@@ -106,11 +110,7 @@
       "17. Write the report in " + (fr ? "French (Quebec usage), with formal radiology terms" : "English, whatever language was dictated, unless the dictation itself asks for another language") + ".",
       "18. Style. " + (STYLE[notes.style] || STYLE.standard),
       "",
-      "ANSWER FORMAT. Plain text, no markdown, nothing before or after. Either questions:",
-      "@@QUESTIONS",
-      "- question, in the language the radiologist used",
-      "@@END",
-      "or, for each report:",
+      "ANSWER FORMAT. Plain text, no markdown, nothing before or after. For each report:",
       "@@REPORT",
       "@@LANG en or fr, the language this report is written in",
       "@@USES template ids really used, separated by commas, or none",
@@ -123,16 +123,29 @@
       "@@FINDINGS",
       "Heading: text (one line per heading)",
       "@@IMPRESSION",
-      "- one item per line",
+      "- one short bullet per line",
       ...(advise ? ["@@ADDED", "- rule-id or practice | the exact sentence as written in the impression (one line per added recommendation, never dictated advice, use practice only if no rule applies, leave empty if none)"] : []),
       "@@CHECK",
-      "- one short line in English for each word you corrected by guessing, each added normal statement and anything the radiologist should confirm. Leave empty if nothing.",
+      "- one short line in English for each correction where another reading was plausible, each added normal statement and anything the radiologist should confirm. Leave empty if nothing.",
       "@@END",
+      ...(talk.length ? [
+        "Then, only if a reply states a lasting preference about how reports should be written:",
+        "@@REMEMBER",
+        "- the preference as one short general instruction in English. Never a finding, measurement, side or anything else about this patient or exam.",
+        "@@END"
+      ] : [
+        "Then, only if rule 14 calls for a question:",
+        "@@QUESTIONS",
+        "- question, in the language the radiologist used",
+        "@@END"
+      ]),
       ""
     );
+    if ((x.learned || []).length) p.push("THIS RADIOLOGIST'S WRITING PREFERENCES, from earlier feedback. Follow them for wording, layout and length. They are never facts about this exam and never override the FACTS rules or hide an urgent or suspicious finding.",
+      ...x.learned.map((s) => "- " + s), "");
     if (candidates.length) p.push("CANDIDATE TEMPLATES", candidates.map(describe).join("\n\n"), "");
     if (advise) {
-      const text = [notes.exam, notes.indication, notes.comparison, notes.technique, notes.findings, notes.impression].concat(qa.map((q) => q.a)).join("\n");
+      const text = [notes.exam, notes.indication, notes.comparison, notes.technique, notes.findings, notes.impression].concat(replies).join("\n");
       const matches = guidance(text, x.rules || []);
       p.push("FOLLOW-UP GUIDANCE (closest to this dictation; some will not apply)",
         ...matches.map((g) => g.k + " | " + g.t + " | " + g.r), "");
@@ -144,8 +157,25 @@
     if (notes.technique) p.push("Technique: " + notes.technique);
     p.push(notes.findings);
     if (notes.impression) p.push("Conclusion notes: " + notes.impression);
-    if (qa.length) p.push("", "YOUR QUESTIONS AND THE RADIOLOGIST'S ANSWERS", qa.map((i) => "Q: " + i.q + "\nA: " + (i.a.trim() || "(blank)")).join("\n"));
+    if (current.length) p.push("", "CURRENT REPORT", current.map(toTagged).join("\n"));
+    if (talk.length) p.push("", "RADIOLOGIST'S REPLIES, oldest first",
+      talk.map((t) => (t.asked || []).map((q) => "You asked: " + q + "\n").join("") + "Reply: " + (t.reply.trim() || "(blank, so leave that detail out)")).join("\n"),
+      current.length ? "Apply the last reply to the current report. It may answer a question, correct a fact or ask for a change in wording. It overrides the dictation where they differ. Change only what it calls for, in every section it affects, and keep the rest word for word. Do not add recommendations unless asked. Drop @@CHECK lines that the replies settle. Return the full report." : "");
     return p.join("\n");
+  }
+
+  /* The report in the answer format, so that a reply can be applied to it. */
+  function toTagged(r) {
+    const out = ["@@REPORT"], put = (tag, list) => { if (list.length) out.push("@@" + tag, ...list); };
+    if (r.lang) out.push("@@LANG " + r.lang);
+    if ((r.uses || []).length) out.push("@@USES " + r.uses.join(", "));
+    if (r.fit) out.push("@@FIT " + r.fit);
+    ["why", "title", "indication", "comparison", "technique"].forEach((k) => { if (r[k]) out.push("@@" + k.toUpperCase() + " " + r[k]); });
+    put("FINDINGS", r.findings.map((f) => (f.heading ? f.heading + ": " : "") + f.text));
+    put("IMPRESSION", r.impression.map((s) => "- " + s));
+    put("ADDED", (r.added || []).map((a) => "- " + a.id + " | " + a.text));
+    put("CHECK", (r.check || []).map((s) => "- " + s));
+    return out.concat("@@END").join("\n");
   }
 
   /* Used only when no template matched at all: lets Claude choose ids from the list of names. */
@@ -166,13 +196,13 @@
 
   /* Safe to call on a partial answer. */
   function parse(text, dictated = "") {
-    const out = { questions: [], reports: [], done: false };
+    const out = { questions: [], remember: [], reports: [], done: false };
     let cur = null, tag = "", indent = 0;
     const aliases = { RAPPORT: "REPORT", LANGUE: "LANG", TITRE: "TITLE", COMPARAISON: "COMPARISON",
-      CHECKS: "CHECK", CHECKLIST: "CHECK", VERIFICATION: "CHECK", VERIFICATIONS: "CHECK", VERIFY: "CHECK", QUESTION: "QUESTIONS",
+      CHECKS: "CHECK", CHECKLIST: "CHECK", VERIFICATION: "CHECK", VERIFICATIONS: "CHECK", VERIFY: "CHECK", QUESTION: "QUESTIONS", REMEMBERED: "REMEMBER",
       AJOUT: "ADDED", AJOUTS: "ADDED", AJOUTE: "ADDED", AJOUTEE: "ADDED", AJOUTEES: "ADDED", AJOUTES: "ADDED",
       RESULTATS: "FINDINGS", OBSERVATIONS: "FINDINGS", CONCLUSION: "IMPRESSION", OPINION: "IMPRESSION", FIN: "END" };
-    const tags = ["REPORT", "QUESTIONS", "LANG", "USES", "FIT", "WHY", "TITLE", "INDICATION", "COMPARISON", "TECHNIQUE", "FINDINGS", "IMPRESSION", "ADDED", "CHECK", "END"];
+    const tags = ["REPORT", "QUESTIONS", "REMEMBER", "LANG", "USES", "FIT", "WHY", "TITLE", "INDICATION", "COMPARISON", "TECHNIQUE", "FINDINGS", "IMPRESSION", "ADDED", "CHECK", "END"];
     function append(list, line) {
       const value = item(line), depth = line.search(/\S/);
       if (!value) return;
@@ -180,7 +210,7 @@
       else { list.push(value); indent = depth; }
     }
     const add = (line) => {
-      if (tag === "QUESTIONS") { append(out.questions, line); return; }
+      if (tag === "QUESTIONS" || tag === "REMEMBER") { if (!emptyList(item(line))) append(out[tag.toLowerCase()], line); return; }
       if (!cur) return;
       const v = clean(line);
       if (!v) return;
@@ -222,7 +252,7 @@
       const next = aliases[name] || name;
       if (next === "END") { out.done = true; tag = ""; cur = null; return; }
       if ((next === "CHECK" || next === "ADDED") && !cur && out.done) cur = out.reports[out.reports.length - 1];
-      if (next === "REPORT" || (!cur && tags.includes(next) && next !== "QUESTIONS")) {
+      if (next === "REPORT" || (!cur && tags.includes(next) && next !== "QUESTIONS" && next !== "REMEMBER")) {
         cur = emptyReport(); out.reports.push(cur); out.done = false;
       }
       if (next === "QUESTIONS") out.done = false;
@@ -286,8 +316,9 @@
     const letters = text.replace(/\d *[LG]\b/g, "").replace(/\b[LD] *\d/g, "").replace(/\b[LD]['’\-]|\bR\/O\b/g, "")
       .replace(/\b(?:density|densité|type|category|catégorie|classe|ACR)(?: mammaire)? *:? *D\b/gi, "");
     const src = fold(pairs(letters).replace(/\bdeux côtes\b/gi, "two ribs")).replace(/\bleft in (?:place|situ)\b/g, "");
-    const left = /\b(left|gauches?|lt|lul|lll|lsg|lig)\b/.test(src) || /\b[LG]\b/.test(letters);
-    const right = /\b(right|droite?s?|rt|rul|rml|rll|lsd|lid)\b/.test(src) || /\b[RD]\b/.test(letters);
+    // JavaScript treats an accent as a word boundary, so \b would read « Déchirure » as D for droite.
+    const left = /\b(left|gauches?|lt|lul|lll|lsg|lig)\b/.test(src) || /(?<![\p{L}\p{N}_])[LG](?![\p{L}\p{N}_])/u.test(letters);
+    const right = /\b(right|droite?s?|rt|rul|rml|rll|lsd|lid)\b/.test(src) || /(?<![\p{L}\p{N}_])[RD](?![\p{L}\p{N}_])/u.test(letters);
     const both = /\b(bilat\w*|b\/l|both sides|deux cotes)\b/.test(src) || src.split(/\bboth +/).slice(1).some((s) => PAIR.test(s));
     return { left: left || both, right: right || both };
   }
@@ -433,11 +464,30 @@
     sentences.forEach(({ text, added }) => { if (!added) check(text, false); });
   }
 
-  function audit(reports, dictated, rules = []) {
-    const flags = [], remaining = plans(dictated);
-    for (const report of [].concat(reports)) auditReport(report, dictated, rules, flags, remaining);
-    remaining.filter((p) => p.explicit).forEach((p) => flags.push("Check that this dictated recommendation was kept: " + p.line));
+  // "Remove the MRI" or « enlève la recommandation » in a reply.
+  const REMOVE = /\b(?:remove|delete|drop|take (?:out|off)|leave out|do not recommend|don['’]t recommend|enleve\w*|retire[rsz]?|supprime\w*|efface\w*|ote[rsz]?)\b/;
+  function audit(reports, dictated, rules = [], replies = "") {
+    const flags = [], remaining = plans(dictated), all = dictated + "\n" + replies;
+    const removed = replies.split(/[;\n]|(?<=[.!?])\s+/).map(plainWords).filter((s) => REMOVE.test(s));
+    // A reply can also bring new advice. It is allowed in the report, but an instruction is not advice to keep.
+    const asked = plans(replies).map((p) => ({ ...p, explicit: false }));
+    const known = remaining.concat(asked);
+    for (const report of [].concat(reports)) {
+      auditReport(report, all, rules, flags, known);
+      if (longImpression(report)) flags.push("The conclusion is long. Say “shorter conclusion” in the box to condense it.");
+    }
+    const dropped = (p) => removed.some((s) => actionsOf(s, ACTIONS).includes(p.action) || (!actionsOf(s, ACTIONS).length && (/\brecomm[ae]nd/.test(s) || CARE.test(s)))) ||
+      // New advice in a reply replaces the dictated advice for the same exam.
+      asked.some((a) => a.action === p.action);
+    known.filter((p) => p.explicit && !dropped(p)).forEach((p) => flags.push("Check that this dictated recommendation was kept: " + p.line));
     return [...new Set(flags)];
+  }
+
+  const count = (list) => list.join(" ").split(/\s+/).filter(Boolean).length;
+  function longImpression(report) {
+    const lines = impressionParts(report).map((line) => line.filter((s) => !s.added).map((s) => s.text).join(" ")).filter(Boolean);
+    const words = count(lines);
+    return lines.length > 5 || (words > 45 && words > 0.6 * count(report.findings.map((f) => f.text)));
   }
 
   function auditReport(report, dictated, rules, flags, remaining) {
@@ -470,6 +520,12 @@
     checkAdvice(report, parts, dictated, full, rules, flags, remaining);
   }
 
+  /* True for a wording preference, false when it carries a measurement or a side. */
+  function isGeneral(text) {
+    const s = sides(text);
+    return !s.left && !s.right && !quantities(text, true).some((q) => q.mm !== null);
+  }
+
   const LABELS = {
     en: { indication: "INDICATION", comparison: "COMPARISON", technique: "TECHNIQUE", findings: "FINDINGS", impression: "IMPRESSION" },
     fr: { indication: "INDICATION", comparison: "COMPARAISON", technique: "TECHNIQUE", findings: "RÉSULTATS", impression: "CONCLUSION" }
@@ -495,10 +551,10 @@
       if (r.title) out.push(r.title.toUpperCase());
       ["indication", "comparison", "technique"].forEach((k) => { if (r[k]) out.push(L[k] + c + " " + r[k]); });
       if (r.findings.length) { out.push(L.findings + c); r.findings.forEach((f) => out.push((f.heading ? f.heading + c + " " : "") + f.text)); }
-      if (r.impression.length) { out.push(L.impression + c); r.impression.forEach((i, n) => out.push((r.impression.length > 1 ? n + 1 + ". " : "") + i)); }
+      if (r.impression.length) { out.push(L.impression + c); r.impression.forEach((i) => out.push((r.impression.length > 1 ? "- " : "") + i)); }
       return out.join("\n\n");
     }).join("\n\n\n");
   }
 
-  root.RRWReport = { guidance, buildPrompt, buildPickPrompt, parse, impressionParts, audit, labels, languageOf, toPlain, emptyReport };
+  root.RRWReport = { guidance, buildPrompt, buildPickPrompt, parse, impressionParts, audit, labels, languageOf, toPlain, toTagged, isGeneral, emptyReport };
 })(typeof window !== "undefined" ? window : globalThis);

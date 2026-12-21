@@ -41,9 +41,32 @@
     const notes = { exam: "", indication: "", comparison: "", technique: "", findings: "L4-L5 protrusion", impression: "", language: "en", style: "standard", normals: false };
     const p = R.buildPrompt(notes, [templates[0]], {});
     check("prompt carries the dictation and template", p.includes("L4-L5 protrusion") && p.includes("TEMPLATE " + templates[0].id));
-    check("prompt allows questions the first time", p.includes("Ask up to 3 short questions"));
-    const p2 = R.buildPrompt(notes, [], { qa: [{ q: "Side?", a: "" }] });
-    check("prompt does not ask twice", !p2.includes("Ask up to 3 short questions") && p2.includes("A: (blank)"));
+    check("the report never waits for a question", p.includes("Always write the report") && p.includes("At most 2 short questions") && !/do not write a report/i.test(p));
+    const p2 = R.buildPrompt(notes, [], { talk: [{ asked: ["Side?"], reply: "" }] });
+    check("prompt does not ask twice", !p2.includes("@@QUESTIONS") && p2.includes("You asked: Side?\nReply: (blank"));
+    check("the prompt asks for a synthesized conclusion", p.includes("never restate the findings") && p.includes("at most 5"));
+    check("the prompt settles tendons by elimination", p.includes("elimination") && p.includes("physically impossible measurement"));
+    const drafted = Object.assign(R.emptyReport(), { title: "MRI knee", lang: "en", uses: ["mr-knee"], fit: "match", why: "Knee.", findings: [{ heading: "Menisci", text: "Tear." }, { heading: "", text: "Effusion." }],
+      impression: ["Tear. MRI recommended.", "Effusion."], added: [{ id: "practice", text: "MRI recommended." }], check: ["Side."] });
+    same("a report survives being sent back for an update", R.parse(R.toTagged(drafted)).reports[0], Object.assign({}, drafted, { findings: [{ heading: "Menisci", text: "Tear. Effusion." }] }));
+    const p3 = R.buildPrompt(notes, [], { talk: [{ asked: [], reply: "Shorter conclusion." }], current: [drafted], learned: ["Keep the conclusion to 2 bullets."] });
+    check("feedback goes with the current report and learned preferences", p3.includes("CURRENT REPORT\n@@REPORT") && p3.includes("Reply: Shorter conclusion.") && p3.includes("@@REMEMBER") && p3.includes("- Keep the conclusion to 2 bullets."));
+    check("no preference is requested without feedback", !p.includes("@@REMEMBER") && !p.includes("WRITING PREFERENCES"));
+    const learnt = R.parse(R.toTagged(drafted) + "\n@@REMEMBER\n- Use short bullets.\n@@END");
+    same("reads a preference after the report", [learnt.remember, learnt.reports.length, learnt.done], [["Use short bullets."], 1, true]);
+    same("an empty question list is not a question", R.parse(R.toTagged(drafted) + "\n@@QUESTIONS\n- none\n@@END").questions, []);
+    same("patient details are not preferences", ["Use short bullets.", "Limit the conclusion to 3 bullets.", "The nodule is 9 mm.", "The tear is on the left."].map(R.isGeneral), [true, true, false, false]);
+    same("several conclusions are bullets in the copy", R.toPlain([drafted], "en").split("IMPRESSION:\n\n")[1], "- Tear. MRI recommended.\n\n- Effusion.");
+    const say = (impression, findings) => Object.assign(R.emptyReport(), { findings: [{ heading: "", text: findings || "Tear." }], impression });
+    const flagged = (r, said, replies) => R.audit(r, said, [], replies).join(" ");
+    check("a conclusion that repeats the report is flagged", /conclusion is long/.test(flagged(say(["word ".repeat(50)], "word ".repeat(60)), "")));
+    check("a short conclusion is not flagged", !/conclusion is long/.test(flagged(say(["Complete, retracted supraspinatus tear.", "Partial upper subscapularis tear."], "word ".repeat(45)), "")));
+    check("an accented word is not a side", /says right/.test(flagged(say(["Right tear."]), "Déchirure.")) && /says left/.test(flagged(say(["Left pain."]), "Gêne.")) && !flagged(say(["Right tear."]), "Genou D, déchirure."));
+    check("a number or side from a reply is accepted", !flagged(say(["Left tear of 9 mm."]), "Tear.", "Left, 9 mm."));
+    check("advice removed by a reply is not reported missing", !flagged(say(["Tear."]), "Tear. MRI recommended.", "Enlève la recommandation d'IRM."));
+    check("other advice is still protected after a removal", /was kept: Biopsy/.test(flagged(say(["Tear."]), "Tear. MRI recommended. Biopsy recommended.", "Remove the MRI.")));
+    check("a reply can replace dictated advice", !flagged(say(["Tear. CT recommended in 3 months."]), "Tear. CT recommended in 6 months.", "CT recommended in 3 months."));
+    check("feedback itself is not advice to keep", !flagged(say(["Tear."]), "Tear.", "Shorter conclusion, no need to recommend follow-up."));
 
     /* reading the answer */
     const answer = "@@REPORT\n@@USES mr-lspine, mr-spine-postop\n@@FIT blend\n@@WHY Postoperative spine.\n@@TITLE MRI of the lumbar spine\n@@FINDINGS\nL4-L5: Broad-based protrusion: 4 mm.\nL5-S1: Normal.\n@@IMPRESSION\n- L4-L5 protrusion.\n@@CHECK\n- none\n@@END";
@@ -391,9 +414,9 @@
     const many = Array.from({ length: 16 }, (_, i) => ({ k: i, w: i === 15 ? "abc+def" : "abc" }));
     same("at most twelve, strongest first", R.guidance("DEF ABC", many).map((g) => g.k), [15, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     const off = R.buildPrompt({ findings: "Appendicitis.", recommendations: false }, [], { rules });
-    check("off keeps original constraints", !/FOLLOW-UP GUIDANCE|@@ADDED|surgical consultation/.test(off) && off.includes("without new interpretation or advice"));
-    const on = R.buildPrompt(notes, [], { rules, qa: [{ q: "Finding?", a: "Appendicite." }] });
-    check("on includes answers, limits and no conflicting instructions", on.includes("appendicitis |") && on.includes("At most 2") && !on.includes("without new interpretation or advice"));
+    check("off keeps original constraints", !/FOLLOW-UP GUIDANCE|@@ADDED|surgical consultation/.test(off) && off.includes("without adding a diagnosis or advice"));
+    const on = R.buildPrompt(notes, [], { rules, talk: [{ asked: ["Finding?"], reply: "Appendicite." }] });
+    check("on includes answers, limits and no conflicting instructions", on.includes("appendicitis |") && on.includes("At most 2") && !on.includes("without adding a diagnosis or advice"));
     const line = "Contrôle échographique dans 12 mois.";
     const tagged = "@@REPORT\n@@CONCLUSION\n- Polype. " + line + "\n@@AJOUTS\n- gallbladder-polyp | " + line + "\n@@FIN";
     for (let i = 1; i < tagged.length; i++) R.parse(tagged.slice(0, i));
