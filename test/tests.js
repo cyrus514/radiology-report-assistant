@@ -717,15 +717,34 @@
 
     /* side window: identifiers */
     const hide = (s) => S.hideIdentifiers(s);
-    ["TREM 1234 5678", "trem12345678", "514-555-0199", "(514) 555-0199", "DDN : 1961-04-12", "Né le 12 avril 1961", "née le 03/05/1970", "Date of birth: April 12, 1961",
+    ["TREM 1234 5678", "TREM 6104 1212", "trem61541212", "514-555-0199", "(514) 555-0199", "DDN : 1961-04-12", "Né le 12 avril 1961", "née le 03/05/1970", "Date of birth: April 12, 1961",
       "Dossier : 123456", "No de dossier 445566", "MRN 00123456", "a.b@example.com", "Nom : Tremblay, Anne", "1234-567-890"].forEach((s) => {
       const h = hide("IRM du genou.\n" + s + "\nDéchirure de 9 mm.");
       check("hides " + s, h.hidden >= 1 && h.text.replace(/\s+/g, " ") === "IRM du genou. Déchirure de 9 mm.", JSON.stringify(h));
     });
     ["Comparé au scan du 12 mars 2025.", "Nodule de 1,8 x 2,3 cm, UH 45.", "L4-L5, T12-L1. Grade 3.", "Patient de 55 ans, fumeur 40 paquets-année.", "PSA 6.2 ng/mL le 03/05/2024.", "BI-RADS 4. ACR 2017.",
-      "Implants 2019 2020 2021.", "Aorte 5000 mm2, 120-140 bpm.", "Dossier antérieur non disponible.", "Name of the exam unclear."].forEach((s) => same("keeps " + s, hide(s), { text: s, hidden: 0 }));
+      "Implants 2019 2020 2021.", "Comparé aux IRM de mars 2024-2025.", "Comparé au dossier 2023.", "Scan de juin 2019 2020.", "Aorte 5000 mm2, 120-140 bpm.", "Dossier antérieur non disponible.", "Name of the exam unclear."].forEach((s) => same("keeps " + s, hide(s), { text: s, hidden: 0 }));
 
     /* side window: when to ask */
+    ["ABCD 6104 1212", "abcd‑6154‑1212", "MARS61041212", "RAMQ : ABCD 61 04 12 12", "NAM: ABCD61041212",
+      "1234567890AB", "1234567890", "1234 567 890 ab", "OHIP # 1234-567-890-AB", "4165550199", "+1 (613) 555-0199", "1-514-555-0199",
+      "D.O.B.: 19700403", "DOB 03-MAR-70", "DDN 1er août 1970", "D.D.N. : 03 / 04 / 1970", "Date de naissance : 1970‑04‑03",
+      "N° de dossier : AB-123456", "Dossier # 12 34 56", "MRN: A123456B", "Chart no. 034-567", "Accession #: 2025-123456"].forEach((s) => {
+      const h = hide("CT chest.\n" + s + "\nNo mass.");
+      check("removes " + s, h.hidden && h.text.replace(/\s+/g, " ") === "CT chest. No mass.", JSON.stringify(h));
+    });
+    same("a name label must not take the findings with it", hide("Nom : XYZ ; IRM normale.").text, "IRM normale.");
+    same("a card must not take the next exam with it", hide("1234 567 890 CT chest.").text, "CT chest.");
+    same("a record number before a measurement", hide("MRN 123456 9 mm nodule.").text, "9 mm nodule.");
+    same("a record number before a comparison date", hide("Dossier 123456 2025-03-12.").text, "2025-03-12.");
+    ["DOB 1980-JAN-02", "DN: 1970-03-05", "Date of birth: March 1st, 1960", "MRN: 2024", "OHIP 1234‑567‑890 AB", "1 (514) 555‑0199", "Né le 2 févr. 1960"].forEach((s) =>
+      same("removes the complete identifier " + s, hide(s).text, ""));
+    ["Comparé au dossier du 2019-09-30.", "Au dossier 2025-03-12.", "CT abdomen, dossier de 2024.", "Dossier clinique 2024."].forEach((s) =>
+      same("keeps the comparison " + s, hide(s).text, s));
+    ["SCAN 2023 2024.", "Comparison with June 2001 2021.", "Suivi au dossier 2020-2024.", "SCAN 2024-2025.",
+      "Size 123 x 145 x 160 mm.", "ADC 1200 900 850.", "CT DI 123.456.7890 mGy.", "IRM du 12 mars 2024, 12 mm.",
+      "Dossier clinique. Comparaison 2025-03-02.", "TDM 2024 123 456 mm.", "CT 123-145-160 mm.", "Lésion 10 x 12 x 14 mm."].forEach((s) =>
+      same("preserves " + s, hide(s), { text: s, hidden: 0 }));
     const box = (text, key = "w1", state = "ok") => ({ state, key, text });
     const follow = (...steps) => { const k = S.createTracker(); steps.forEach(([at, seen]) => { if (typeof seen === "function") seen(k); else if (seen) k.see(seen, at); else k.tick(at); }); return k; };
     const words = "IRM du genou gauche. Déchirure.";
@@ -739,6 +758,9 @@
     same("text added to an opened report is", follow([0, box(words)], [1000, box(words + " Addendum.")], [6000]).phase, "ready");
     same("another exam starts over", follow([0, box("")], [1000, box(words)], [5000], [5500, box("Autre rapport déjà signé.", "w2")], [9900]).phase, "found");
     same("a box that closes and opens starts over", follow([0, box("")], [1000, box(words)], [2000, box("", "w1", "disabled")], [3000, box(words)], [9000]).phase, "found");
+    same("a program that stalls does not turn a dictation into an old report", follow([0, box("")], [1000, box(words)], [2000, box("", "w1", "hung")], [6000, box(words)], [10500]).phase, "ready");
+    same("words added during a stall are dictation", follow([0, box("")], [1000, box("", "w1", "hung")], [6000, box(words)], [10500]).phase, "ready");
+    same("another box after a stall starts over", follow([0, box("")], [1000, box("", "w1", "hung")], [6000, box(words, "w2")], [10500]).phase, "found");
     same("a closed box holds no text", follow([0, box(words)], [1000, box("", "", "missing")]).text, "");
     same("quiet after Not now", follow([0, box("")], [1000, box(words)], [5000], [5100, (k) => k.hush()], [9900]).phase, "waiting");
     same("deleting everything is quiet", follow([0, box("")], [1000, box(words)], [5000], [6000, box("")], [11000]).phase, "waiting");
@@ -748,6 +770,15 @@
     same("a new dictation in the same box is", follow([0, box("")], [1000, box(words)], [6000, (k) => k.put(report)], [7000, box("")], [8000, box("Scan du thorax normal, sans nodule.")], [13000]).phase, "ready");
     same("copied text is ready at once", follow([0, box(words, "copy5")]).phase, "ready");
     same("the next copy is another dictation", follow([0, box(words, "copy5")], [10, (k) => k.hush()], [900, box("Scan du thorax normal.", "copy6")]).phase, "ready");
+    same("an identical new dictation after clearing the box", follow([0, box(words)], [1, k => k.hush()], [2, box("")], [3, box(words)], [5000]).phase, "ready");
+    same("clearing forgets even an identical inserted report", follow([0, box(words)], [1, k => k.put(report)], [2, box("")], [3, box(report)], [5000]).phase, "ready");
+    same("a stall cannot finish a pause", follow([0, box("")], [1, box(words)], [2, box("", "w1", "hung")], [5000]).phase, "dictating");
+    same("a correction belongs to the same dictation", S.related("IRM du genou gauche. Déchirure.", "IRM du genou droit. Déchirure complexe."), true);
+    same("another exam does not", S.related("IRM du genou gauche. Déchirure.", "CT abdomen. No collections."), false);
+    same("an emptied box does not", S.related("IRM du genou gauche.", ""), false);
+    same("a corrected one-line report stays quiet", follow([0, box(words)], [1, k => k.put(words)], [2, box(words + "s")], [5000]).phase, "waiting");
+    same("a shared heading cannot hide a new dictation", follow([0, box(words)], [1, k => k.put("CT\nNo acute findings.")], [2, box("CT\nNew opacity in the lung.")], [5000]).phase, "ready");
+    same("a short complete dictation is enough", follow([0, box("")], [1, box("CXR normal.")], [5000]).phase, "ready");
     return { total, fails };
   }
   root.runTests = runTests;

@@ -16,7 +16,6 @@
   function link(source) { const a = el("a", null, source.label); a.href = source.url; a.target = "_blank"; a.rel = "noopener"; return a; }
   let statusHome = statusEl.parentNode, side = false;
   function setStatus(t, err, mic) {
-    if (side && t) t = t.replace(/Write report/g, "Make report");
     if (mic && mic.field === $("reply") && questionsEl.hidden) mic = null;
     const home = mic ? mic.field.parentNode : statusHome;
     if (statusEl.parentNode !== home) home.append(statusEl);
@@ -209,7 +208,8 @@
   function learn(list) {
     const same = window.RRWText.fold, before = learned.length;
     list.filter((s) => s.length <= 200 && R.isGeneral(s)).slice(0, 3).forEach((s) => {
-      if (!learned.some((x) => same(x) === same(s))) learned = learned.concat(s);
+      if (learned.some((x) => same(x) === same(s)) || (side && window.RRWSide.hideIdentifiers(s).hidden)) return;
+      learned = learned.concat(s);
     });
     const added = learned.length > before;
     learned = learned.slice(-20);
@@ -270,7 +270,7 @@
   const lines = (s) => s.split(/\n|;/).map((x) => x.trim().replace(/^(?:-\s+|[*•]\s*)/, "")).filter(Boolean).map(sentence);
   function useBasic(n, why) {
     const r = Object.assign(R.emptyReport(), { title: n.exam, indication: n.indication && sentence(n.indication), comparison: n.comparison && sentence(n.comparison), technique: n.technique && sentence(n.technique), findings: lines(n.findings).map((text) => ({ heading: "", text })), impression: lines(n.impression) });
-    show({ mode: "basic", from: textOf(n), reports: [r], flags: r.impression.length ? [] : ["No conclusion was written separately. Check that the report has one before signing."], note: why + " Basic formatting expands some abbreviations. Check them before copying. There is no translation, template or recommendation check." });
+    show({ mode: "basic", from: requestFrom, reports: [r], flags: r.impression.length ? [] : ["No conclusion was written separately. Check that the report has one before signing."], note: why + " Basic formatting expands some abbreviations. Check them before copying. There is no translation, template or recommendation check." });
   }
 
   /* ---------- Claude ---------- */
@@ -295,8 +295,9 @@
   const orStop = (promise, signal) => Promise.race([promise, new Promise((_, no) => { const end = () => no({ code: "cancelled" }); if (signal.aborted) end(); else signal.addEventListener("abort", end, { once: true }); })]);
 
   /* reply: apply the feedback box to the current report instead of starting again. */
-  async function write(reply) {
+  async function write(reply, fromSide) {
     if (ctl || resetting) return;
+    let filtered;
     const mine = ctl = new AbortController(), before = view, at = reply ? microphones[2] : null;
     $("go").disabled = $("answer").disabled = $("copy").disabled = true; $("stop").hidden = false; setStatus(reply ? "Reading your feedback…" : "Reading the dictation…", false, at);
     try {
@@ -308,7 +309,15 @@
       const n = readForm();
       requestFrom = textOf(n);
       if (reply && (!["claude", "questions"].includes(before.mode) || before.from !== requestFrom)) { renderStale(); setStatus("The input changed. Press Write report again.", true); return; }
-      const text = reply ? $("reply").value.trim() : "", current = reply ? before.reports : [];
+      let text = reply ? $("reply").value.trim() : "";
+      const current = reply ? before.reports : [];
+      // Manual edits, separate fields and replies go through the same filter as a watched box.
+      // Keep the signature of the actual form for staleness checks.
+      if (side) {
+        const clean = (s) => window.RRWSide.hideIdentifiers(s).text;
+        TEXT.forEach((k) => { n[k] = clean(n[k]); });
+        text = clean(text); filtered = n;
+      }
       if (reply && !text && current.length) { setStatus("Nothing to change. The report stays as it is.", false, at); return; }
       const talk = reply ? (before.talk || []).concat({ asked: before.questions, reply: text }) : [];
       if (!n.findings) { setStatus("Add your dictation first.", true); F.findings.focus(); return; }
@@ -339,21 +348,21 @@
           (!out.done && !out.reports[out.reports.length - 1].impression.length);
         if (incomplete) other.unshift("The report was cut off before the end. Press Write report again.");
         const off = !n.recommendations || !rules.length;
-        show({ mode: "claude", incomplete, from: textOf(n), reports: out.reports, questions: incomplete ? [] : out.questions.slice(0, 2), talk, language: n.language, said, other, off, flags: reportFlags(out.reports, said, other, off, talk) });
+        show({ mode: "claude", incomplete, from: requestFrom, reports: out.reports, questions: incomplete ? [] : out.questions.slice(0, 2), talk, language: n.language, said, other, off, flags: reportFlags(out.reports, said, other, off, talk) });
         $("reply").value = "";
         const kept = !incomplete && reply && learn(out.remember);
         setStatus(incomplete ? "Incomplete report." : !reply ? "Done. Read it through before you sign." : kept ? "Updated. Your preference is saved for the next reports." : "Updated. Read it through before you sign.", incomplete, at);
       } else if (out.questions.length) {
         // After a reply, the report it was about stays on screen.
-        show(current.length ? Object.assign({}, before, { questions: out.questions.slice(0, 2) }) : { mode: "questions", from: textOf(n), language: n.language, talk, questions: out.questions.slice(0, 2) });
+        show(current.length ? Object.assign({}, before, { questions: out.questions.slice(0, 2) }) : { mode: "questions", from: requestFrom, language: n.language, talk, questions: out.questions.slice(0, 2) });
         if (!reply) $("reply").value = "";
         setStatus(current.length ? "The report wasn't changed. Answer the question, then press Update report." : "Claude couldn't write a report from this alone. Answer, then press Write report.", false, microphones[2]);
       } else throw { code: res.text.trim() ? "bad_shape" : "empty_completion" };
     } catch (err) {
       if (ctl !== mine) return;
       const code = err && err.code;
-      if (UNAVAILABLE.includes(code) && !reply) { sample = null; useBasic(readForm(), "Claude wasn't allowed for this page."); setStatus(""); }
-      else { show(before); setStatus(code === "cancelled" ? "Stopped." : (ERR[code] || ERR.upstream_error).replace("Write report", reply ? $("answer").textContent : "Write report"), code !== "cancelled", at); }
+      if (UNAVAILABLE.includes(code) && !reply) { sample = null; useBasic(filtered || readForm(), "Claude wasn't allowed for this page."); setStatus(""); }
+      else { show(before); setStatus(code === "cancelled" ? "Stopped." : (ERR[code] || ERR.upstream_error).replace("Write report", reply ? $("answer").textContent : fromSide ? "Make report" : "Write report"), code !== "cancelled", at); }
     } finally {
       if (ctl === mine) { ctl = null; requestFrom = ""; $("go").disabled = false; $("stop").hidden = true; renderStale(); }
     }
@@ -367,6 +376,7 @@
   let resetting = false;
   async function reset(example) {
     if (resetting || (ctl && example)) return;
+    if (side) { window.RRWApp.onReset(); }
     if (ctl) { ctl.abort(); ctl = null; requestFrom = ""; $("stop").hidden = true; }
     resetting = true;
     $("go").disabled = true;
@@ -383,6 +393,7 @@
     if (!await stopped) setStatus("The microphone may still be on. Stop it before dictating again.", true);
     resetting = false;
     $("go").disabled = false;
+    if (side) renderStale();
   }
   $("example").addEventListener("click", () => reset(true));
   $("clear").addEventListener("click", () => reset(false));
@@ -411,6 +422,16 @@
     { button: $("mic-reply"), label: $("mic-reply-label"), field: $("reply"), partial: $("partial-reply") },
     { button: $("mic-app"), label: $("mic-app-label"), field: $("side-name"), partial: $("partial-app") }
   ];
+  /* Every other box gets the same button. */
+  document.querySelectorAll("input[type=text], input[type=search], textarea").forEach((field) => {
+    if (microphones.some((m) => m.field === field)) return;
+    const title = document.querySelector('label[for="' + field.id + '"]'), head = el("div", "field-head"), button = $("mic").cloneNode(true), partial = el("div", "partial");
+    button.id = "mic-" + field.id; button.setAttribute("aria-controls", field.id);
+    const label = button.querySelector("span"); label.id = button.id + "-label";
+    partial.setAttribute("aria-live", "polite");
+    title.replaceWith(head); head.append(title, button); field.after(partial);
+    microphones.push({ button, label, field, partial });
+  });
   const MIC_ERRORS = {
     not_granted: "Allow microphone access in this page's Permissions menu, then press Dictate again.",
     dismissed: "The microphone request was dismissed. Press Dictate to try again.",
@@ -419,10 +440,12 @@
     upstream_error: "The dictation connection dropped. Check the last words and try again.",
     time_limit: "Dictation reached its time limit. Press Dictate to continue.",
     hidden: "Dictation stopped when the page was hidden. Press Dictate to continue.",
-    no_gesture: "Press Dictate again to start the microphone."
+    no_gesture: "Press Dictate again to start the microphone.",
+    stopped: "Press Dictate again to start the microphone."
   };
   let dict = null, dictState = "idle", recording = null, stopping = null, finish = null, startAttempt = 0, clearedAttempt = 0;
   let stopWhenReady = null, startResolved = false;
+  let queued = null; // the box whose button was pressed while another one was listening
   let loading = !!window.claude && typeof window.claude.use === "function";
   function micState({ state, reason }) {
     const starting = dictState === "starting";
@@ -430,11 +453,19 @@
     microphones.forEach((m) => {
       const active = state !== "idle" && recording === m;
       m.button.setAttribute("aria-pressed", String(active));
-      m.label.textContent = !active ? "Dictate" : state === "starting" ? "Starting…" : state === "finishing" ? "Finishing…" : "Stop";
+      m.label.textContent = queued === m && state !== "idle" ? "Starting…" : !active ? "Dictate" : state === "starting" ? "Starting…" : state === "finishing" ? "Finishing…" : "Stop";
     });
     if (state === "idle") {
       stopWhenReady = null;
-      const mic = recording;
+      const mic = queued || recording, next = queued;
+      queued = null;
+      if (next && (!reason || reason === "stopped" || reason === "viewer_stopped")) {
+        // The last words are in. The session for the next box starts now.
+        recording.partial.textContent = ""; recording = next; micState({ state: "starting" });
+        // In case the start was answered before the stop took effect: nothing would listen, and the button must not hang.
+        setTimeout(() => { if (dictState === "starting" && recording === next && startResolved) micState({ state: "idle", reason: "no_gesture" }); }, 2500);
+        return;
+      }
       if (recording) recording.partial.textContent = "";
       recording = null;
       const normal = !reason || reason === "stopped" || reason === "viewer_stopped";
@@ -453,7 +484,7 @@
       stopping = new Promise((resolve) => {
         const timer = setTimeout(() => finish(false), 5000);
         finish = (ok) => { clearTimeout(timer); resolve(ok); finish = null; };
-      }).finally(() => { stopping = null; });
+      }).finally(() => { stopping = null; if (side) renderStale(); });
       // Some microphones ignore stop() until start has succeeded. A late
       // rejection belongs only to this wait, never the next recording.
       const done = finish, attempt = startAttempt;
@@ -477,35 +508,47 @@
         const space = field.value && !/\s$/.test(field.value) && !/^[\s.,;:!?]/.test(text);
         field.value += field.value ? (space ? " " : "") + text : text.trimStart();
         recording.partial.textContent = ""; changed();
+        if (field === $("lib-q")) { shown = PAGE; renderLibrary(); }
         if (window.RRWApp.onHeard) window.RRWApp.onHeard(field);
       });
       d.onState(micState);
       dict = d;
-    }).catch(() => {}).finally(() => { loading = false; });
+    }).catch(() => {}).finally(() => {
+      loading = false;
+      if (asked) setStatus(dict ? "Ready. Press Dictate." : NO_DICTATION, false, asked);
+      asked = null;
+    });
   }
-  microphones.forEach((m) => m.button.addEventListener("click", async () => {
-    if (resetting) return;
-    if (dictState !== "idle") {
-      if (!await endDictation() && !resetting && !ctl && dictState !== "idle") setStatus("The microphone may still be on. Press Dictate to stop it again.", true, recording);
-      return;
-    }
-    if (ctl || stopping) return;
-    m.field.focus();
-    if (!dict) {
-      setStatus(loading ? "Dictation is still loading. Try again in a moment." :
-        "Open this page in Chrome or Edge or the main window of the Claude desktop app, or press Windows+H to use Windows voice typing in this box.", false, m);
-      return;
-    }
+  const NO_DICTATION = "Dictate doesn't work in this window. Open the page in Chrome, Edge or the main Claude window. Or press Windows+H now: the cursor is already in the box.";
+  let asked = null; // pressed before the microphone had loaded
+
+  /* The installed side window has no microphone of Claude's. There the helper opens Windows voice typing, which types where the cursor is
+     and stops when the cursor leaves the box. */
+  let talking = null, left = { mic: null, at: 0 };
+  function talk(m) {
+    talking = m;
+    microphones.forEach((x) => { x.button.setAttribute("aria-pressed", String(x === m)); x.label.textContent = x === m ? "Stop" : "Dictate"; });
+  }
+  microphones.forEach((m) => m.field.addEventListener("blur", () => { if (talking === m) { left = { mic: m, at: Date.now() }; talk(null); } }));
+  async function systemVoice(m) {
+    // Pressing Stop has just taken the cursor out of the box.
+    if (left.mic === m && Date.now() - left.at < 700) { left.mic = null; setStatus(""); return; }
+    m.field.focus(); talk(m);
+    const r = await window.RRWApp.voice();
+    if (talking !== m) return;
+    const names = { fr: "French", en: "English" }, want = F.spoken.value, more = (r.languages || []).includes(want);
+    if (!r.ok) { talk(null); setStatus("Press Windows+H to dictate. The cursor is already in the box.", true, m); }
+    else setStatus(r.language === want ? "Windows is listening." : "Windows is listening in " + (names[r.language] || "another language") + ". " +
+      (more ? "Press Windows+Space to change it." : "For " + names[want] + ", first add that language in Windows Settings, Time & language."), r.language !== want && !more, m);
+  }
+  function listen(m) {
     const attempt = ++startAttempt;
     startResolved = false;
-    setStatus(""); recording = m; micState({ state: "starting" });
-    try {
-      await dict.start({ language: F.spoken.value });
+    return new Promise((ok) => ok(dict.start({ language: F.spoken.value }))).then(() => {
       if (attempt !== startAttempt) return;
       startResolved = true;
       if (stopWhenReady) stopWhenReady();
-    }
-    catch (e) {
+    }, (e) => {
       if (attempt !== startAttempt) return;
       const reason = e && (e.code || e.reason) || "unavailable";
       // A refusal can come after Clear, or after an idle state without a reason. Neither may leave the button stuck or silent.
@@ -513,7 +556,27 @@
       else if (attempt !== clearedAttempt && !resetting && ((!ctl && !statusEl.textContent) || (ctl && !requestFrom) || /hasn't finished/.test(statusEl.textContent))) {
         setStatus(MIC_ERRORS[reason] || "Dictation could not start. Try again.", true, m);
       }
+    });
+  }
+  microphones.forEach((m) => m.button.addEventListener("click", async () => {
+    if (resetting) { setStatus("The last dictation is still stopping. Try again in a moment.", false, m); return; }
+    if (ctl && (dictState === "idle" || recording !== m)) { setStatus("The report is being written. Dictate again when it's done, or press Stop.", false, m); return; }
+    if (dictState === "listening" && recording && recording !== m) {
+      // One press moves on to the next box. Both calls belong to this press: the new session waits for the last words of the old one.
+      queued = m; m.field.focus(); setStatus("");
+      try { Promise.resolve(dict.stop()).catch(() => {}); } catch (e) { /* start reports it */ }
+      listen(m);
+      return;
     }
+    if (dictState !== "idle") {
+      if (!await endDictation() && !resetting && !ctl && dictState !== "idle") setStatus("The microphone may still be on. Press Dictate to stop it again.", true, recording);
+      return;
+    }
+    if (!dict && window.RRWApp.voice) { systemVoice(m); return; }
+    m.field.focus();
+    if (!dict) { asked = loading ? m : null; setStatus(loading ? "The microphone is still loading…" : NO_DICTATION, false, m); return; }
+    setStatus(""); recording = m; micState({ state: "starting" });
+    listen(m);
   }));
 
   /* ---------- library ---------- */
@@ -539,7 +602,7 @@
     return d;
   }
   function renderLibrary() {
-    const words = fold($("lib-q").value).split(/\s+/).filter(Boolean), m = $("lib-m").value;
+    const words = fold($("lib-q").value).split(/\s+/).map((w) => w.replace(/[.,;:!?]+$/, "")).filter(Boolean), m = $("lib-m").value;
     found = templates.filter((t) => (!m || t.m === m) && words.every((w) => t.find.includes(w)));
     const list = $("lib-list");
     list.replaceChildren(...found.slice(0, shown).map(tplNode));
@@ -590,7 +653,7 @@
 
   /* ---------- for desktop.js, when the page is installed as a side window ---------- */
   window.RRWApp = {
-    onChange: null, onHeard: null,
+    onChange: null, onHeard: null, voice: null,
     begin() {
       if (ctl) { ctl.abort(); ctl = null; requestFrom = ""; $("stop").hidden = true; $("go").disabled = false; }
       side = true; clearTimeout(saveTimer); saveTimer = null;
@@ -602,7 +665,9 @@
       fillForm({ findings: text, style: F.style.value, normals: F.normals.checked, spoken: F.spoken.value, language, recommendations });
       $("reply").value = ""; show({});
     },
-    write: () => write(false),
+    write: () => write(false, true),
+    endDictation,
+    recording: () => dictState !== "idle" || !!stopping,
     stop: () => { if (ctl) ctl.abort(); },
     busy: () => !!ctl || resetting,
     empty: () => !view.reports.length && !view.questions.length && view.mode !== "writing",
@@ -622,6 +687,6 @@
     if (saved && saved.form && saved.view) { fillForm(saved.form); show(saved.view.mode === "writing" ? {} : saved.view); $("reply").value = saved.reply || ""; }
   }
   const hot = window.claude && window.claude.hot;
-  if (hot && typeof hot.snapshot === "function") hot.snapshot(() => ({ form: readForm(), view, reply: $("reply").value }));
+  if (hot && typeof hot.snapshot === "function") hot.snapshot(() => side ? {} : { form: readForm(), view, reply: $("reply").value });
   if (hot && typeof hot.ready === "function") hot.ready(start); else start(hot && hot.data);
 })();

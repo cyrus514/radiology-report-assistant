@@ -178,7 +178,7 @@ footer ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px;
     <p>Dictate or paste your findings in French or English. Review the draft and any recommendations before copying.</p>
     <div class="actions" id="install-box" hidden><button type="button" id="install">Install as app</button><span class="hint">On Windows, the installed app follows the dictation in the program you choose and can put the report back there.</span></div>
   </header>
-  <div class="phi"><span id="page-privacy">Leave out names, file numbers, dates of birth and other patient identifiers. The page saves your draft in this browser when storage is available. Clear it between reports. When available, Claude transcribes your speech and uses your dictation and feedback to write the report.</span><span id="side-privacy" hidden>Don't dictate patient names: they can't be recognised and would be sent to Claude. Health card, telephone and file numbers and birth dates in the usual formats are taken out first. Only the text box you choose is read, and its text isn't saved by this app.</span></div>
+  <div class="phi"><span id="page-privacy">Leave out names, file numbers, dates of birth and other patient identifiers. The page saves your draft in this browser when storage is available. Clear it between reports. When available, Claude transcribes your speech and uses your dictation and feedback to write the report.</span><span id="side-privacy" hidden>Don't dictate patient names: they can't be recognised and would be sent to Claude. Health card, telephone and file numbers and birth dates in the usual formats are taken out first, but some can be missed. Only the text box you choose is read, and its text isn't saved by this app. The Dictate buttons here use Windows voice typing, so Microsoft processes that speech.</span></div>
 
   <section class="panel" id="side" aria-labelledby="side-h" hidden>
     <div class="panel-head">
@@ -188,7 +188,7 @@ footer ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px;
     <div class="side-body">
       <p id="side-line" role="status"></p>
       <div class="side-step" id="side-allow" hidden>
-        <p class="hint">Claude will ask you to allow this app to run a small helper on this computer. The helper reads the box you choose and writes there only when you press the button.</p>
+        <p class="hint">Claude will ask you to allow this app to run a small helper on this computer. It reads the text box you choose, or text you copy in the chosen program. It writes only when you press Put in or Undo.</p>
         <div class="actions"><button type="button" class="primary" id="side-allow-go">Continue</button></div>
       </div>
       <div class="side-step" id="side-choose" hidden>
@@ -292,6 +292,10 @@ footer ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px;
         <div class="head-right"><button type="button" class="primary" id="side-insert" hidden></button><button type="button" id="side-undo" hidden>Undo</button><button type="button" id="copy">Copy report</button></div>
       </div>
       <p class="side-note" id="side-note" role="status" hidden></p>
+      <details class="side-note" id="side-original" hidden>
+        <summary>Original dictation for this draft</summary>
+        <p class="side-text" style="white-space: pre-wrap" id="side-recovery"></p>
+      </details>
       <p class="stale" id="stale" role="status" hidden></p>
       <p class="basis" id="basic-note" hidden></p>
       <div id="basis"></div>
