@@ -50,6 +50,7 @@ public static class FakeApps {
   }
   static void Do(string line) {
     while (line.Length > 0 && !(line[0] >= 'a' && line[0] <= 'z')) line = line.Substring(1); // byte order mark
+    line = System.Text.RegularExpressions.Regex.Replace(line, @"\\u([0-9a-f]{4})", delegate (System.Text.RegularExpressions.Match m) { return ((char)Convert.ToInt32(m.Groups[1].Value, 16)).ToString(); });
     string[] a = line.Split(new char[] { ' ' }, 3); string name = a.Length > 1 ? a[1] : "", rest = a.Length > 2 ? a[2].Replace("\\n", "\r\n") : "";
     IntPtr h; Boxes.TryGetValue(name, out h);
     if (a[0] == "quit") WF.Application.ExitThread();

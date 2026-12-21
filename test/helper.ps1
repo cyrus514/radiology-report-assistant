@@ -17,7 +17,7 @@ function Read-Line($p, $ms) {
   if (-not $p.Next.Wait($ms)) { return $null }
   $line = $p.Next.Result; $p.Next = $null; $line
 }
-function Send-Fake($line, $ms = 5000) { $script:fake.StandardInput.WriteLine($line); Read-Line $script:fake $ms }
+function Send-Fake($line, $ms = 5000) { $script:fake.StandardInput.WriteLine((ConvertTo-Ascii $line)); Read-Line $script:fake $ms }
 function ConvertTo-Ascii($s) { -join ($s.ToCharArray() | ForEach-Object { if ([int]$_ -gt 126) { '\u{0:x4}' -f [int]$_ } else { $_ } }) }
 function Invoke-Helper($o, $ms = 15000) {
   $script:id++; $o.id = $script:id
