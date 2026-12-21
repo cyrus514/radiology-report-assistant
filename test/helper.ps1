@@ -47,6 +47,7 @@ try {
   $e = [string][char]0xE9; $ge = [string][char]0x2265; $nb = [string][char]0x202F; $dash = [string][char]0x2013
   $memo = @{ level = 'direct'; window = 'TFormTexteRadiologiste'; class = 'TMemo'; id = ''; index = 0 }
 
+  $script:helper.StandardInput.Write([string][char]0xFEFF + '??') # what some computers put before the first line
   $r = Invoke-Helper @{ cmd = 'apps' }
   Test-That 'lists programs without window titles' ($r.ok -and -not ($r | ConvertTo-Json -Depth 5).Contains('Texte radiologiste'))
   $r = Invoke-Helper @{ cmd = 'insert'; key = 'w1'; expect = ''; text = 'x' }
@@ -76,6 +77,9 @@ try {
   $m = Wait-Event { param($m) $m.event -eq 'text' } 1500; Test-That 'does not report its own insertion as dictation' (-not $m)
   $r = Invoke-Helper @{ cmd = 'insert'; key = $key; expect = $r.after; text = $said }
   Test-That 'undo puts the dictation back' ($r.ok -and $r.after -ceq $said)
+  $r = Invoke-Helper @{ cmd = 'insert'; key = $key; expect = $said; text = "`n$said`n`n" }
+  Test-That 'keeps blank lines at the ends' ($r.ok -and $r.after -ceq "`n$said`n`n")
+  $r = Invoke-Helper @{ cmd = 'insert'; key = $key; expect = $r.after; text = $said }
   $r = Invoke-Helper @{ cmd = 'insert'; key = $key; expect = $said; text = "Kanji $([char]0x6F22)" }
   Test-That 'refuses characters the program cannot hold' ($r.reason -eq 'characters')
   $long = ("Finding number $e. " * 1200).Trim()

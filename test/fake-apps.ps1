@@ -49,6 +49,7 @@ public static class FakeApps {
     if (other != 0 && other != mine) AttachThreadInput(mine, other, false);
   }
   static void Do(string line) {
+    while (line.Length > 0 && !(line[0] >= 'a' && line[0] <= 'z')) line = line.Substring(1); // byte order mark
     string[] a = line.Split(new char[] { ' ' }, 3); string name = a.Length > 1 ? a[1] : "", rest = a.Length > 2 ? a[2].Replace("\\n", "\r\n") : "";
     IntPtr h; Boxes.TryGetValue(name, out h);
     if (a[0] == "quit") WF.Application.ExitThread();
