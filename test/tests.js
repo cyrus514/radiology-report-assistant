@@ -717,13 +717,13 @@
 
     /* side window: identifiers */
     const hide = (s) => S.hideIdentifiers(s);
-    ["TREM 1234 5678", "trem12345678", "514-555-0199", "(514) 555-0199", "DDN : 1961-04-12", "Né le 12 avril 1961", "née le 03/05/1970", "Date of birth: April 12, 1961",
+    ["TREM 1234 5678", "TREM 6104 1212", "trem61541212", "514-555-0199", "(514) 555-0199", "DDN : 1961-04-12", "Né le 12 avril 1961", "née le 03/05/1970", "Date of birth: April 12, 1961",
       "Dossier : 123456", "No de dossier 445566", "MRN 00123456", "a.b@example.com", "Nom : Tremblay, Anne", "1234-567-890"].forEach((s) => {
       const h = hide("IRM du genou.\n" + s + "\nDéchirure de 9 mm.");
       check("hides " + s, h.hidden >= 1 && h.text.replace(/\s+/g, " ") === "IRM du genou. Déchirure de 9 mm.", JSON.stringify(h));
     });
     ["Comparé au scan du 12 mars 2025.", "Nodule de 1,8 x 2,3 cm, UH 45.", "L4-L5, T12-L1. Grade 3.", "Patient de 55 ans, fumeur 40 paquets-année.", "PSA 6.2 ng/mL le 03/05/2024.", "BI-RADS 4. ACR 2017.",
-      "Implants 2019 2020 2021.", "Aorte 5000 mm2, 120-140 bpm.", "Dossier antérieur non disponible.", "Name of the exam unclear."].forEach((s) => same("keeps " + s, hide(s), { text: s, hidden: 0 }));
+      "Implants 2019 2020 2021.", "Comparé aux IRM de mars 2024-2025.", "Comparé au dossier 2023.", "Scan de juin 2019 2020.", "Aorte 5000 mm2, 120-140 bpm.", "Dossier antérieur non disponible.", "Name of the exam unclear."].forEach((s) => same("keeps " + s, hide(s), { text: s, hidden: 0 }));
 
     /* side window: when to ask */
     const box = (text, key = "w1", state = "ok") => ({ state, key, text });
@@ -739,6 +739,9 @@
     same("text added to an opened report is", follow([0, box(words)], [1000, box(words + " Addendum.")], [6000]).phase, "ready");
     same("another exam starts over", follow([0, box("")], [1000, box(words)], [5000], [5500, box("Autre rapport déjà signé.", "w2")], [9900]).phase, "found");
     same("a box that closes and opens starts over", follow([0, box("")], [1000, box(words)], [2000, box("", "w1", "disabled")], [3000, box(words)], [9000]).phase, "found");
+    same("a program that stalls does not turn a dictation into an old report", follow([0, box("")], [1000, box(words)], [2000, box("", "w1", "hung")], [6000, box(words)], [10500]).phase, "ready");
+    same("words added during a stall are dictation", follow([0, box("")], [1000, box("", "w1", "hung")], [6000, box(words)], [10500]).phase, "ready");
+    same("another box after a stall starts over", follow([0, box("")], [1000, box("", "w1", "hung")], [6000, box(words, "w2")], [10500]).phase, "found");
     same("a closed box holds no text", follow([0, box(words)], [1000, box("", "", "missing")]).text, "");
     same("quiet after Not now", follow([0, box("")], [1000, box(words)], [5000], [5100, (k) => k.hush()], [9900]).phase, "waiting");
     same("deleting everything is quiet", follow([0, box("")], [1000, box(words)], [5000], [6000, box("")], [11000]).phase, "waiting");

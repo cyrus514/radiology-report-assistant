@@ -554,6 +554,8 @@ async function open(script, extra) {
         w.level = m.box ? m.box.level : "direct"; reply({ level: w.level }); if (w.level !== "clipboard") w.emit();
       } else if (m.cmd === "insert") {
         if (w.refuse) return reply({ ok: false, reason: w.refuse });
+        if (w.die) { w.die = false; return exit(1, null); }
+        if (w.slow) { w.slow = false; const late = m.text.replace(/≥/g, ">="); setTimeout(() => w.set({ text: late }), 60); return reply({ ok: false, reason: "unsure", text: late }); }
         if (w.state !== "ok" || m.key !== w.key || m.expect !== w.text) return reply({ ok: false, reason: "changed" });
         w.text = m.text; reply({ after: w.text });
       } else { if (m.cmd === "pick") w.process = m.process; reply({}); }
@@ -566,7 +568,7 @@ async function open(script, extra) {
       app: { dock: { setIcon: async () => ({}) } }, globalShortcut: { register: async (k, f) => { w.shortcut = f; return true; } },
       fs: { mkdir: async () => {}, writeFile: async (f, s) => { w.files[f] = s; } },
       childProcess: { spawn: (c, a) => {
-        w.spawned++; w.args = a; setTimeout(() => out('{"event":"ready"}\r\n'), 10);
+        w.spawned++; w.args = a; setTimeout(() => { out('{"event":"rea'); out('dy"}\r\n'); }, 10);
         return { stdout: { on: (_, f) => { out = f; } }, stdin: { write: async (s) => { if (/[^\x00-\x7e]/.test(s)) w.raw = true; const m = JSON.parse(s); setTimeout(() => answer(m), 5); } }, on: (e, f) => { if (e === "exit") exit = f; }, kill: async () => {} };
       } }
     };
@@ -630,7 +632,20 @@ async function open(script, extra) {
   await until(() => !p.$("side-insert").disabled && p.$("chip").textContent === "From your dictation", "second try");
   p.$("side-insert").click(); await until(() => /nothing was written/.test(p.$("side-note").textContent), "explains a refused insertion");
   check("a refused insertion leaves the dictation alone", w.text === said);
+  w.refuse = ""; w.die = true; p.$("side-insert").click();
+  await until(() => w.spawned === 2 && /Listening|already/.test(p.$("side-line").textContent + p.$("side-ask").textContent), "restarts after a crash during an insertion");
+  check("the warning about an unconfirmed insertion stays", /couldn't confirm/.test(p.$("side-note").textContent), p.$("side-note").textContent);
+  await until(() => !p.$("side-insert").disabled, "the report can still go in after a restart");
+  w.slow = true; p.$("side-insert").click(); await until(() => w.text !== said, "a slow program");
+  await until(() => p.$("side-insert").textContent === "In Medifilm" && seen("side-undo"), "a late insertion is recognised, with Undo");
+  p.$("side-undo").click(); await until(() => w.text === said && !p.$("side-insert").disabled, "Undo after a late insertion");
   w.set({ state: "disabled" }); check("explains a locked box", /locked/.test(p.$("side-line").textContent) && p.$("side-insert").disabled);
+  w.set({ state: "ok" }); check("the same words in the next exam do not take the last report", p.$("side-insert").disabled && /Copy report/.test(p.$("side-note").textContent));
+  p = await open(async () => SHORT_REPORT, { desktop: windows().api, side: '{"apps":null,"current":5}' });
+  await until(() => p.$("side-apps").querySelectorAll("button").length === 2, "damaged settings do not stop the window");
+  w = windows({ granted: "prompt" }); p = await open(async () => SHORT_REPORT, { desktop: w.api });
+  await until(() => seen("side-allow"), "permission before a double click"); p.$("side-allow-go").click(); p.$("side-allow-go").click();
+  await until(() => p.$("side-apps").querySelectorAll("button").length === 2, "one start"); check("a double click starts one helper", w.spawned === 1);
 
   w = windows({ known: false });
   p = await open(async () => SHORT_REPORT, { desktop: w.api });
@@ -656,7 +671,7 @@ async function open(script, extra) {
   w = windows({ granted: "prompt", answer: "denied" });
   p = await open(async () => SHORT_REPORT, { desktop: w.api });
   await until(() => seen("side-allow"), "permission step"); p.$("side-allow-go").click(); await wait(60);
-  check("a refusal runs nothing", !w.spawned && seen("side-allow"));
+  check("a refusal runs nothing and is explained", !w.spawned && seen("side-allow") && /wasn't allowed/.test(p.$("side-line").textContent));
   let installs = 0;
   p = await open(async () => SHORT_REPORT, { desktop: { install: { state: async () => "available", request: async () => { installs++; return "installed"; } } } });
   await wait(30); check("in a browser the page is unchanged", !seen("side") && seen("in") && seen("library") && !seen("side-insert"));

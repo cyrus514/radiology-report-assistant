@@ -9,15 +9,17 @@
   /* Only the choice of program and box is saved, never any text. */
   let prefs = { apps: {}, current: "", language: "en", recommendations: true, placed: false };
   try { prefs = Object.assign(prefs, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* storage can be off */ }
+  if (!prefs.apps || typeof prefs.apps !== "object") prefs.apps = {};
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) { /* storage can be off */ } };
 
   let desktop = null, child = null, stage = "", apps = [], candidate = null, app = null, track = S.createTracker(), problem = "";
-  /* The dictation the report came from: which box, what it holds now, and the text to give back on Undo. */
+  /* The dictation the report came from: which box, what it holds now, and the text to give back on Undo.
+     gone: the box was closed, locked or emptied since. The same words afterwards can belong to another patient. */
   let place = null, placing = false;
   const now = () => Date.now();
 
   /* ---------- the Windows helper ---------- */
-  let number = 0, waiting = {}, rest = "", restarts = 0;
+  let number = 0, waiting = {}, rest = "", crashes = [], started = null;
   const ascii = (s) => s.replace(/[\u007f-\uffff]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
   function tell(message) {
     if (!child) return Promise.resolve({ ok: false, reason: "stopped" });
@@ -32,7 +34,8 @@
     const lines = (rest + chunk).split(/\r?\n/); rest = lines.pop();
     lines.forEach((line) => {
       let m; try { m = JSON.parse(line); } catch (e) { return; }
-      if (m.event === "text") seen(m);
+      if (m.event === "ready") { if (started) started(); }
+      else if (m.event === "text") seen(m);
       else if (m.event === "candidate") { if (stage === "pick" && app && m.process === app.process) { candidate = m.box; render(); } }
       else if (waiting[m.id]) waiting[m.id](m);
     });
@@ -47,7 +50,8 @@
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("slow")), 45000);
       let up = false;
-      mine.stdout.on("data", (chunk) => { if (child !== mine) return; if (!up && /"ready"/.test(chunk)) { up = true; clearTimeout(timer); resolve(); } hear(chunk); });
+      started = () => { up = true; clearTimeout(timer); resolve(); };
+      mine.stdout.on("data", (chunk) => { if (child === mine) hear(chunk); });
       const end = () => {
         clearTimeout(timer); reject(new Error("ended"));
         if (child !== mine) return;
@@ -59,8 +63,9 @@
   }
   async function restart() {
     track.see({ state: "missing", key: "", text: "" }, now());
-    if (++restarts > 3) { fail(); return; }
-    try { await startHelper(); await resume(); } catch (e) { fail(); }
+    crashes = crashes.filter((at) => now() - at < 600000).concat(now());
+    if (crashes.length > 3) { fail(); return; }
+    try { await startHelper(); await resume(true); } catch (e) { fail(); }
   }
   function fail() { if (child) { const c = child; child = null; Promise.resolve(c.kill()).catch(() => {}); } stage = "failed"; render(); }
 
@@ -76,27 +81,38 @@
     problem = r.ok ? "" : "The list of open apps didn't load. Press Refresh the list.";
     render();
   }
-  async function use(chosen) {
+  /* same: the helper restarted. The report and what was said about it still count. */
+  async function use(chosen, same) {
     app = { process: chosen.process, name: chosen.name }; prefs.current = app.process;
     const saved = prefs.apps[app.process];
-    track = S.createTracker(); place = null; note(""); early = null; stage = "opening";
+    track = S.createTracker(); early = null; if (!same) { place = null; note(""); } stage = "opening";
     const r = await tell(Object.assign({ cmd: "watch", process: app.process }, saved && saved.box ? { box: saved.box } : {}));
-    if (r.ok) { app.level = r.level; prefs.apps[app.process] = { name: app.name, box: saved && saved.box || null }; save(); stage = "live"; if (early) track.see(early, now()); render(); }
+    if (r.ok) { app.level = r.level; prefs.apps[app.process] = { name: app.name, box: saved && saved.box || null }; save(); stage = "live"; if (early) seen(early); render(); }
     else if (r.reason === "pick") pick();
     else fail();
   }
   async function pick() { stage = "pick"; candidate = null; render(); await tell({ cmd: "pick", process: app.process }); }
   function accept(box) { prefs.apps[app.process] = { name: app.name, box }; save(); return use(app); }
   /* After a restart: the program used last, or the list. */
-  function resume() {
+  function resume(same) {
     const saved = prefs.apps[prefs.current];
-    return saved ? use({ process: prefs.current, name: saved.name }) : choose();
+    return saved ? use({ process: prefs.current, name: saved.name }, same) : choose();
   }
 
   /* ---------- following the dictation ---------- */
   // The first content can come in the same breath as the answer to "watch".
   let early = null;
-  function seen(m) { if (stage === "opening") early = m; if (stage !== "live") return; track.see(m, now()); render(); }
+  function seen(m) {
+    if (stage === "opening") early = m;
+    if (stage !== "live") return;
+    track.see(m, now());
+    if (place && !place.copying && m.state !== "hung") {
+      if (m.state !== "ok" || m.key !== place.key || !m.text.trim()) place.gone = true;
+      // A slow program can take the report after the helper stopped waiting for it.
+      else if (!place.gone && place.late && m.text === place.late.text) { settled(m.text, place.late.report); note(place.put ? "The report is in {app}. Read it there before you sign." : "Your dictation is back in {app}."); }
+    }
+    render();
+  }
   setInterval(() => { const before = track.phase; if (stage === "live" && track.tick(now()).phase !== before) render(); }, 400);
   const canMake = () => stage === "live" && !A.busy() && !placing && ["ready", "found"].includes(track.phase);
   async function make() {
@@ -125,14 +141,17 @@
   };
   let noted = { text: "", err: false };
   function note(text, err) { noted = { text: text.replace(/\{app\}/g, app ? app.name : "the app"), err: !!err }; }
-  const here = () => stage === "live" && !!place && !place.copying && !!app && place.process === app.process && track.state === "ok" && track.key === place.key && track.text === place.now;
+  /* The box now holds this text, put there from here. No report means that the dictation was given back. */
+  function settled(text, report) { place.now = text; place.put = report; place.late = null; if (report) track.put(text); else track.undone(text); }
+  const here = () => stage === "live" && !!place && !place.copying && !place.gone && !track.stalled && !!app && place.process === app.process && track.state === "ok" && track.key === place.key && track.text === place.now;
   async function put(text, undo) {
     if (!here() || !text || placing || A.busy()) return;
     const mine = place; placing = true; note(""); render();
     const r = await tell({ cmd: "insert", key: mine.key, expect: mine.now, text });
     placing = false;
     if (place === mine) {
-      if (typeof r.after === "string") { mine.now = r.after; mine.put = undo ? "" : text; if (undo) track.undone(r.after); else track.put(r.after); }
+      if (typeof r.after === "string") settled(r.after, undo ? "" : text);
+      else if (r.reason === "unsure") mine.late = { text: r.text, report: undo ? "" : text };
       if (r.ok) note(undo ? "Your dictation is back in {app}." : "The report is in {app}. Read it there before you sign.");
       else note(WHY[r.reason] || "I couldn't confirm that the report reached {app}. Check it there before you continue.", true);
     }
@@ -144,11 +163,12 @@
   function line() {
     const name = app && app.name;
     if (stage === "starting" || stage === "opening") return "Starting…";
-    if (stage === "allow") return "One step before I can follow your dictation.";
+    if (stage === "allow") return refused ? "Windows access wasn't allowed, so I can't follow your dictation. Press Continue to change that, or use All options and Copy report." : "One step before I can follow your dictation.";
     if (stage === "failed") return "The Windows helper stopped or couldn't start. Close this window and open it again. You can still use All options and Copy report.";
     if (stage === "choose") return problem;
     if (stage === "pick") return "";
     if (app.level === "clipboard") return "Copy your dictation in " + name + " (Ctrl+C). I'll pick it up. The report is then copied for you to paste.";
+    if (track.stalled) return name + " isn't responding.";
     return { missing: "I don't see the text box in " + name + ". Open the report window there.", disabled: "The text box in " + name + " is locked. Open an exam to dictate.",
       readonly: "The text box in " + name + " is locked. Open an exam to dictate.", hung: name + " isn't responding.",
       blocked: name + " runs as administrator, so I can't read it. Press Show me the text box again, then use copy and paste.",
@@ -222,16 +242,23 @@
     x.fillStyle = "#0a6a7e"; [86, 112, 138].forEach((y) => x.fillRect(90, y, 76, 9)); x.fillRect(90, 164, 44, 9);
     return c.toDataURL("image/png");
   }
+  let refused = false, running = false;
   async function run(asked) {
+    if (running) return;
+    running = true;
+    try { await begin(asked); } finally { running = false; }
+  }
+  async function begin(asked) {
     const NEED = ["full-access", "overlay"];
+    refused = false;
     try {
       let has = await desktop.permissions.state();
       if (NEED.some((p) => has[p] !== "granted")) {
         if (asked) has = NEED.some((p) => has[p] === "denied") ? await desktop.permissions.manage().then(() => desktop.permissions.state()) : await desktop.permissions.request();
         // Staying on top is a comfort. Without the helper there is nothing to follow.
-        if (has["full-access"] !== "granted") { stage = "allow"; render(); return; }
+        if (has["full-access"] !== "granted") { refused = asked; stage = "allow"; render(); return; }
       }
-    } catch (e) { stage = "allow"; render(); return; }
+    } catch (e) { refused = asked; stage = "allow"; render(); return; }
     stage = "starting"; render();
     try {
       const w = await desktop.window.setOptions(OPTIONS);

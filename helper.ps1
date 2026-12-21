@@ -110,8 +110,11 @@ namespace RRW {
       if (Win.Class(h) == "ApplicationFrameWindow") Win.EnumChildWindows(h, delegate (IntPtr c, IntPtr l) { uint p = Win.Pid(c); if (p != pid) { real = p; return false; } return true; }, IntPtr.Zero);
       return real;
     }
+    /* One at a time, so that a program that never answers holds up one thread and not more with every try. */
+    static Task busy;
     static T Within<T>(Func<T> f, T fallback) {
-      try { Task<T> t = Task.Run(f); return t.Wait(3000) ? t.Result : fallback; } catch { return fallback; }
+      if (busy != null && !busy.IsCompleted) return fallback;
+      try { Task<T> t = Task.Run(f); busy = t; return t.Wait(3000) ? t.Result : fallback; } catch { return fallback; }
     }
 
     /* ---------- list of programs ---------- */
@@ -226,6 +229,7 @@ namespace RRW {
     }
     static AutomationElement Search() {
       List<IntPtr> windows = Windows(); Box b = box;
+      if (b.Id == "") return null; // nothing to know it by: the doctor has to show it again
       return Within(delegate {
         List<Condition> c = new List<Condition> { new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit), new PropertyCondition(AutomationElement.ClassNameProperty, b.Class), new PropertyCondition(AutomationElement.AutomationIdProperty, b.Id) };
         AutomationElement only = null;
@@ -313,6 +317,8 @@ namespace RRW {
         string lines = text.Replace("\n", "\r\n");
         if (!Ask(h, 0xD5, 0, 0, out limit)) { Fail(id, "hung"); return; }
         limit &= 0xFFFFFFFFL; if (limit > 0 && lines.Length > limit) { Fail(id, "toolong"); return; }
+        // The checks above can take seconds in a slow program. Look once more, right before writing.
+        now = Read(h); if (now.State != "ok" || now.Text != Unix(expect)) { Fail(id, now.State == "ok" ? "changed" : now.State); return; }
         if (!Ask(h, 0xB1, 0, -1, out limit)) { Fail(id, "hung"); return; }
         // Replacing the selection is what typing does, so the program knows its text changed and can undo it.
         Win.SendText(h, 0xC2, (IntPtr)1, lines, HUNG, 5000, out got);
@@ -326,7 +332,8 @@ namespace RRW {
       if (after.State == "ok") sent = after.State + "|" + after.Key + "|" + after.Text;
       Map m = Reply(id, after.State == "ok" && after.Text == text);
       if (after.State == "ok") m["after"] = after.Text;
-      if (!(bool)m["ok"]) m["reason"] = "mismatch";
+      // Without an answer the text can still arrive later. The page needs to recognise it then.
+      if (!(bool)m["ok"]) { m["reason"] = after.State == "ok" ? "mismatch" : "unsure"; m["text"] = text; }
       Send(m);
     }
 
@@ -352,7 +359,9 @@ namespace RRW {
       } catch (Exception e) { Fail(id, "error " + e.GetType().Name); }
     }
 
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr c);
     public static void Run() {
+      try { SetProcessDpiAwarenessContext((IntPtr)(-4)); } catch { } // real pixels, so that the frame fits the box
       Thread t = new Thread(delegate () {
         try { string line; while ((line = Console.In.ReadLine()) != null) lock (Lines) Lines.Enqueue(line); } catch { }
         ended = true;

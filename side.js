@@ -34,12 +34,14 @@
   const MONTH = "(?:jan|f[eé]v|feb|mar|avr|apr|mai|may|juin|jun|juil|jul|ao[uû]t|aug|sep|oct|nov|d[eé]c)[a-zûéè]*\\.?";
   const DATE = "(?:\\d{1,4}[-/. ]\\d{1,2}[-/. ]\\d{1,4}|(?:le )?\\d{1,2}(?:er)?[- ]" + MONTH + "[- ,]*\\d{4}|" + MONTH + " \\d{1,2},? \\d{4})";
   const IDENTIFIERS = [
-    /\b[A-Z]{4}[ -]?\d{4}[ -]?\d{4}\b/gi,                                                       // Quebec health card
+    // Quebec health card. In small letters only with a possible birth date, or "mars 2024 2025" would be one.
+    /\b(?!MARS|JUIN|AOUT)[A-Z]{4}[ -]?\d{4}[ -]?\d{4}\b/g,
+    /\b(?!mars|juin|ao[uû]t)[a-z]{4}[ -]?\d\d(?:[05][1-9]|[16][0-2])[ -]?(?:0[1-9]|[12]\d|3[01])\d\d\b/gi,
     /\b\d{4}[ -]\d{3}[ -]\d{3}(?:[ -]?[A-Z]{2})?\b/g,                                           // Ontario health card
     /(?:\+?1[-. ])?(?:\(\d{3}\) ?|\b\d{3}[-. ])\d{3}[-. ]\d{4}\b/g,                             // telephone
     /\b[\w.+-]+@[\w-]+\.[\w.-]+\b/g,
     new RegExp("\\b(?:n[eé]e? le|date de naissance|date of birth|born(?: on)?|DDN|DOB|D\\.D\\.N\\.)\\s*:?\\s*" + DATE, "gi"),
-    /\b(?:(?:num[eé]ro|no\.?|n°|#) (?:de |du )?)?(?:dossier|MRN|chart|file|accession|requ[eê]te|NAM|RAMQ)\s*(?:number|no\.?|n°|#|num[eé]ro)?\s*:?\s*(?=[A-Z-]*\d)[A-Z]{0,4}[- ]?\d[\d-]{3,}\b/gi,
+    /\b(?:(?:num[eé]ro|no\.?|n°|#) (?:de |du )?)?(?:dossier|MRN|chart|file|accession|requ[eê]te|NAM|RAMQ)\s*(?:number|no\.?|n°|#|num[eé]ro)?\s*:?\s*(?!(?:19|20)\d\d(?![\d-]))(?=[A-Z-]*\d)[A-Z]{0,4}[- ]?\d[\d-]{3,}\b/gi,
     /^[ \t]*(?:nom(?: du patient| de famille)?|pr[eé]nom|patient name|name|nom,? pr[eé]nom)[ \t]*:[^\n]*$/gim
   ];
   /* Names in running text can't be recognised. The page says so. */
@@ -62,7 +64,7 @@
             dictating the text is still changing
             ready     it stopped changing: ask */
   function createTracker() {
-    const t = { phase: "waiting", state: "missing", key: "", text: "", inserted: null };
+    const t = { phase: "waiting", state: "missing", key: "", text: "", inserted: null, stalled: false };
     let base = null, since = 0;
     const settle = (now) => {
       if (t.state !== "ok" || !t.text.trim() || t.text === base) t.phase = t.phase === "found" ? "found" : "waiting";
@@ -71,6 +73,9 @@
       else t.phase = now - since >= PAUSE ? "ready" : "dictating";
     };
     t.see = ({ state, key, text }, now) => {
+      // A program that stalls for a moment has not closed its box. Keep what is known until it answers.
+      if (state === "hung" && t.state === "ok") { t.stalled = true; return t; }
+      t.stalled = false;
       const same = state === "ok" && t.state === "ok" && key === t.key;
       if (same && text === t.text) return t;
       const copied = /^copy/.test(key);
