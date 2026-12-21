@@ -2,7 +2,7 @@
 
 Dictate in French or English and review a draft report before copying it. In a Claude artifact the page can use Claude for speech recognition and writing. Without Claude, it formats typed or pasted text and expands some abbreviations. It can't translate, write a conclusion or check recommendations in that mode.
 
-Leave out patient identifiers. Claude receives speech when you use its microphone, and the dictation and answers when you ask it to write. The page saves form text and choices in browser storage when available. **Clear** cancels writing, clears the text and resets the template. It keeps both languages, wording and the choices about normal statements and recommendations. Never put patient information in this repository.
+Leave out patient identifiers. Claude receives speech when you use its microphone, and the dictation, current report and feedback when you ask it to write or update. The page saves form text and choices in browser storage when available. It also saves writing preferences learned from feedback. **Clear** cancels writing, clears the text and resets the template. It keeps both languages, wording, learned preferences and the choices about normal statements and recommendations. Never put patient information in this repository.
 
 ## Dictating
 
@@ -12,7 +12,10 @@ Leave out patient identifiers. Claude receives speech when you use its microphon
 
 ## How it works
 
-- The page matches templates locally. You can choose one. If nothing matches, it can ask Claude to pick up to four from the list of titles. The writing request includes up to six templates. Claude can combine them, use the usual order if none is available, or ask up to three questions about essential missing or conflicting details.
+- The page matches templates locally. You can choose one. If nothing matches, it can ask Claude to pick up to four from the list of titles. The writing request includes up to six templates. Claude can combine them, or use the usual order if none is available.
+- Claude is asked to interpret the dictation in context and always write the report. It leaves out a detail it can't settle and may ask up to two questions beside the report. They are optional. Without an answer, the report stays as it is. If nothing can be written, the question comes alone.
+- The conclusion is a synthesis in one to five short bullets, not a second copy of the findings. The page warns when it is long.
+- Type or dictate in **Tell Claude what to change** to answer, correct a fact or give feedback, then press **Update report**. If the feedback is a lasting writing preference, the page saves it in this browser and sends it with later reports. It refuses to save measurements and sides, but check the list under **Learned from your feedback**, where you can remove any entry.
 - Normal statements for structures you didn't mention are off by default. Turn them on and each one is listed for you to check.
 - Claude is asked to keep dictated facts and advice. By default it compares advice with up to 12 matching rules and flags clear differences. It may add up to two important recommendations per report, one short sentence each, without citations. Turn the option off to skip guidance and additions.
 - The page checks for possible changes to numbers, sides and advice. It underlines declared additions it can match to whole sentences. Review their basis or use **Remove** above the report. If more than two are marked in one report, remove the excess or rewrite before copying. **Copy report** includes the remaining sentences as plain text and leaves out checks and source links. Rewrite after changing the dictation or report settings.

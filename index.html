@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Radiology Report Writer</title>
-<meta name="claude:search" content="Turns a radiologist's dictation, in French or English, into a formal radiology report ready to copy. Claude can use or combine templates from a library of over 400, ask about conflicting or unfinished dictation and mark up to two suggested recommendations per report for review or removal. Covers X-ray, CT, MRI, ultrasound, mammography, fluoroscopy, nuclear medicine, bone density and procedures.">
+<meta name="claude:search" content="Turns a radiologist's dictation, in French or English, into a formal radiology report ready to copy. Claude can use or combine templates from a library of over 400, keep the conclusion to a few bullets, revise the report from dictated feedback, remember writing preferences and mark up to two suggested recommendations per report for review or removal. Covers X-ray, CT, MRI, ultrasound, mammography, fluoroscopy, nuclear medicine, bone density and procedures.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -58,7 +58,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .panel-head h2 { margin: 0; font-family: var(--f-label); font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 form { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
 .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.field label, .q-item label { font-family: var(--f-label); font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.field label { font-family: var(--f-label); font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .field label small { font-family: var(--f-ui); text-transform: none; letter-spacing: 0; font-weight: 400; }
 input[type="text"], input[type="search"], textarea, select { width: 100%; font: inherit; color: var(--ink); background: var(--sunk); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
 textarea { resize: vertical; font-family: var(--f-report); font-size: 0.88rem; line-height: 1.55; }
@@ -105,10 +105,13 @@ button.ghost:hover { color: var(--ink); border-color: var(--line); }
 .flags strong { display: block; font-family: var(--f-label); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--flag); margin-bottom: 4px; }
 .flags ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
 .questions { background: var(--accent-soft); padding: 14px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 12px; }
-.questions h3 { margin: 0; font-size: 1rem; font-weight: 600; }
-.q-item { display: flex; flex-direction: column; gap: 5px; }
-.q-item label { font-family: var(--f-ui); font-size: 0.92rem; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--ink); }
-.q-item input { background: var(--surface); }
+.questions { gap: 8px; }
+.questions label { font-size: 1rem; font-weight: 600; }
+.questions ul { margin: 0; padding-left: 18px; font-size: 0.92rem; }
+.questions textarea { background: var(--surface); }
+#learned-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; }
+#learned-list li { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; }
+#learned-list button { padding: 2px 8px; }
 .report-scroll { overflow-x: auto; }
 .report { font-family: var(--f-report); font-size: 0.9rem; line-height: 1.65; padding: 18px 20px 22px; display: flex; flex-direction: column; gap: 14px; overflow-wrap: anywhere; }
 .report .one { display: flex; flex-direction: column; gap: 14px; }
@@ -117,7 +120,7 @@ button.ghost:hover { color: var(--ink); border-color: var(--line); }
 .report p { margin: 0; }
 .report .kv .sec-title { margin-right: 0.6ch; }
 .report .finding b { font-weight: 600; }
-.report ol { margin: 4px 0 0; padding-left: 3ch; display: flex; flex-direction: column; gap: 4px; }
+.report ul { margin: 4px 0 0; padding-left: 2.5ch; display: flex; flex-direction: column; gap: 4px; }
 .report .block { display: flex; flex-direction: column; gap: 6px; }
 .empty { color: var(--muted); font-family: var(--f-ui); font-size: 0.95rem; padding: 40px 20px; text-align: center; }
 .lib { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
@@ -151,7 +154,7 @@ footer ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px;
     <h1>Radiology Report Writer</h1>
     <p>Dictate or paste your findings in French or English. Review the draft and any recommendations before copying.</p>
   </header>
-  <div class="phi">Leave out names, file numbers, dates of birth and other patient identifiers. The page saves your draft in this browser when storage is available. Clear it between reports. When available, Claude transcribes your speech and uses your dictation and answers to write the report.</div>
+  <div class="phi">Leave out names, file numbers, dates of birth and other patient identifiers. The page saves your draft in this browser when storage is available. Clear it between reports. When available, Claude transcribes your speech and uses your dictation and feedback to write the report.</div>
 
   <main class="grid">
     <section class="panel" aria-labelledby="in-h">
@@ -190,6 +193,10 @@ footer ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px;
         </div>
         <label class="check" for="normals"><input type="checkbox" id="normals"><span>Add standard normal statements for structures I didn't mention</span></label>
         <label class="check" for="recommendations"><input type="checkbox" id="recommendations" checked><span>Check my recommendations and add up to two per report only when needed</span></label>
+        <details class="more" id="learned" hidden>
+          <summary id="learned-title"></summary>
+          <ul id="learned-list"></ul>
+        </details>
         <details class="more" id="more">
           <summary>Separate fields for exam, indication, comparison…</summary>
           <div class="more-body">
@@ -233,10 +240,16 @@ footer ul { padding-left: 18px; display: flex; flex-direction: column; gap: 4px;
       </div>
       <div class="flags" id="flags" hidden><strong>Check before signing</strong><ul id="flag-list"></ul></div>
       <form class="questions" id="questions" hidden>
-        <h3>A few answers are needed first</h3>
-        <div id="q-list"></div>
-        <p class="hint">A blank answer asks Claude to leave that detail out.</p>
-        <div class="actions"><button type="submit" class="primary" id="answer">Finish the report</button></div>
+        <div class="field-head">
+          <label for="reply">Tell Claude what to change</label>
+          <button type="button" class="mic" id="mic-reply" aria-controls="reply" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="1" width="5" height="9" rx="2.5"/><path d="M3 7a5 5 0 0 0 10 0M8 12v3M5 15h6"/></svg><span id="mic-reply-label">Dictate</span></button>
+        </div>
+        <div id="q-box"><p class="hint">Optional. If you don't answer, the report stays as it is.</p><ul id="q-list"></ul></div>
+        <div>
+          <textarea id="reply" rows="2" placeholder="Answer, correct or give feedback. For example: shorter conclusion."></textarea>
+          <div class="partial" id="partial-reply" aria-live="polite"></div>
+        </div>
+        <div class="actions"><button type="submit" class="primary" id="answer">Update report</button></div>
       </form>
       <div class="report-scroll"><article class="report" id="report"></article></div>
     </section>

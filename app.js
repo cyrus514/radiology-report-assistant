@@ -16,6 +16,7 @@
   function link(source) { const a = el("a", null, source.label); a.href = source.url; a.target = "_blank"; a.rel = "noopener"; return a; }
   const statusHome = statusEl.parentNode;
   function setStatus(t, err, mic) {
+    if (mic && mic.field === $("reply") && questionsEl.hidden) mic = null;
     const home = mic ? mic.field.parentNode : statusHome;
     if (statusEl.parentNode !== home) home.append(statusEl);
     statusEl.textContent = t || ""; statusEl.className = "status" + (err ? " err" : "");
@@ -64,7 +65,7 @@
       const b = el("div", "block"); b.append(el("span", "sec-title", L.impression + colon));
       const items = R.impressionParts(r);
       if (items.length === 1) b.append(impressionItem("p", items[0]));
-      else { const ol = el("ol"); items.forEach((i) => ol.append(impressionItem("li", i))); b.append(ol); }
+      else { const ul = el("ul"); items.forEach((i) => ul.append(impressionItem("li", i))); b.append(ul); }
       box.append(b);
     }
     return box;
@@ -77,10 +78,10 @@
     if (rule && rule.ref) rule.ref.forEach((k) => { if (sources[k]) row.append(link(sources[k])); });
     return row;
   }
-  function reportFlags(reports, said, other = [], off = false) {
+  function reportFlags(reports, said, other = [], off = false, talk = []) {
     const flags = other.slice();
     if (off && reports.some((r) => r.added && r.added.length)) flags.push("Recommendations were turned off. Review the added sentences.");
-    flags.push(...R.audit(reports, said, rules));
+    flags.push(...R.audit(reports, said, rules, talk.map((t) => t.reply).join("\n")));
     reports.forEach((r) => flags.push(...(r.check || [])));
     return [...new Set(flags)];
   }
@@ -88,7 +89,7 @@
     if (ctl || view.mode !== "claude") return;
     r.impression = R.impressionParts(r).map((line) => line.filter((s) => s.added !== a).map((s) => s.text).join(" ")).filter(Boolean);
     r.added = r.added.filter((item) => item !== a);
-    if (view.said != null) view.flags = reportFlags(view.reports, view.said, view.other, view.off);
+    if (view.said != null) view.flags = reportFlags(view.reports, view.said, view.other, view.off, view.talk);
     show(view);
   }
   function renderBasis() {
@@ -125,14 +126,10 @@
     renderBasis();
     $("flag-list").replaceChildren(...view.flags.map((f) => el("li", null, f)));
     flagsEl.hidden = !view.flags.length;
-    questionsEl.hidden = !view.questions.length;
-    $("q-list").replaceChildren(...view.questions.map((q, i) => {
-      const d = el("div", "q-item"), l = el("label", null, q.q), inp = el("input");
-      inp.type = "text"; inp.id = "q" + i; l.htmlFor = inp.id; inp.value = q.a || "";
-      inp.addEventListener("input", () => { q.a = inp.value; if (ctl) ctl.abort(); });
-      d.append(l, inp); return d;
-    }));
-    $("q-list").style.cssText = "display:flex;flex-direction:column;gap:12px";
+    questionsEl.hidden = !(view.mode === "claude" && view.reports.length && !view.incomplete) && !view.questions.length && !view.updating;
+    $("q-list").replaceChildren(...view.questions.map((q) => el("li", null, q)));
+    $("q-box").hidden = !view.questions.length;
+    $("answer").textContent = view.reports.length || view.updating ? "Update report" : "Write report";
     const names = { example: "Example", basic: "Basic format", claude: view.reports.some((r) => r.fit === "blend") ? "Blended" : "From your dictation" };
     chip.hidden = !names[view.mode] || !view.reports.length;
     chip.textContent = names[view.mode] || ""; chip.className = "chip" + (view.mode === "example" ? " example" : "");
@@ -144,6 +141,8 @@
     copyAttempt++;
     delete $("copy").dataset.busy;
     view = Object.assign({ mode: "empty", reports: [], questions: [], language: F.language.value, flags: [], note: "", from: "" }, next);
+    // Views saved by an earlier version kept an answer with each question.
+    view.questions = view.questions.map((q) => (q && q.q) || q).filter((q) => typeof q === "string");
     renderView();
   }
   /* Every report remembers the text it was written from. Once that text changes, it must not pass for the current one. */
@@ -187,6 +186,35 @@
   }
   $("f").addEventListener("input", changed);
   addEventListener("pagehide", () => { if (saveTimer) saveDraft(); });
+
+  /* ---------- feedback ---------- */
+  const LEARNED = "rrw-learned-v1";
+  let learned = [];
+  try { learned = JSON.parse(localStorage.getItem(LEARNED) || "[]").filter((s) => typeof s === "string"); } catch (e) { learned = []; }
+  function saveLearned() { try { localStorage.setItem(LEARNED, JSON.stringify(learned)); } catch (e) { /* storage can be off */ } renderLearned(); }
+  function renderLearned() {
+    $("learned").hidden = !learned.length;
+    $("learned-title").textContent = "Learned from your feedback (" + learned.length + ")";
+    $("learned-list").replaceChildren(...learned.map((s) => {
+      const li = el("li"), b = el("button", null, "Remove"); b.type = "button";
+      b.setAttribute("aria-label", "Remove: " + s);
+      b.addEventListener("click", () => { learned = learned.filter((x) => x !== s); saveLearned(); });
+      li.append(el("span", null, s), b); return li;
+    }));
+  }
+  /* Only general wording preferences. A size or a side belongs to one patient and must never reach the next report. */
+  function learn(list) {
+    const same = window.RRWText.fold, before = learned.length;
+    list.filter((s) => s.length <= 200 && R.isGeneral(s)).slice(0, 3).forEach((s) => {
+      if (!learned.some((x) => same(x) === same(s))) learned = learned.concat(s);
+    });
+    const added = learned.length > before;
+    learned = learned.slice(-20);
+    if (added) saveLearned();
+    return added;
+  }
+  renderLearned();
+  $("reply").addEventListener("input", () => { if (ctl) ctl.abort(); });
 
   /* ---------- matching ---------- */
   const dictated = (n) => [n.exam, n.findings, n.impression, n.technique].filter(Boolean).join("\n");
@@ -263,63 +291,75 @@
   /* Stop ends any wait, not only the request to Claude. */
   const orStop = (promise, signal) => Promise.race([promise, new Promise((_, no) => { const end = () => no({ code: "cancelled" }); if (signal.aborted) end(); else signal.addEventListener("abort", end, { once: true }); })]);
 
-  async function write(qa) {
+  /* reply: apply the feedback box to the current report instead of starting again. */
+  async function write(reply) {
     if (ctl || resetting) return;
-    const mine = ctl = new AbortController(), before = view;
-    $("go").disabled = $("answer").disabled = $("copy").disabled = true; $("stop").hidden = false; setStatus("Reading the dictation…");
+    const mine = ctl = new AbortController(), before = view, at = reply ? microphones[2] : null;
+    $("go").disabled = $("answer").disabled = $("copy").disabled = true; $("stop").hidden = false; setStatus(reply ? "Reading your feedback…" : "Reading the dictation…", false, at);
     try {
       if (recording && !await orStop(endDictation(), mine.signal)) {
-        if (ctl === mine && !statusEl.classList.contains("err")) setStatus("Dictation hasn't finished. Check the last words before writing.", true);
+        if (ctl === mine && !statusEl.classList.contains("err")) setStatus("Dictation hasn't finished. Check the last words before writing.", true, at);
         return;
       }
       if (mine.signal.aborted) throw { code: "cancelled" };
       const n = readForm();
       requestFrom = textOf(n);
-      if (qa.length && (before.mode !== "questions" || before.from !== requestFrom)) { renderStale(); setStatus("The input changed. Press Write report again.", true); return; }
+      if (reply && (!["claude", "questions"].includes(before.mode) || before.from !== requestFrom)) { renderStale(); setStatus("The input changed. Press Write report again.", true); return; }
+      const text = reply ? $("reply").value.trim() : "", current = reply ? before.reports : [];
+      if (reply && !text && current.length) { setStatus("Nothing to change. The report stays as it is.", false, at); return; }
+      const talk = reply ? (before.talk || []).concat({ asked: before.questions, reply: text }) : [];
       if (!n.findings) { setStatus("Add your dictation first.", true); F.findings.focus(); return; }
-      clearTimeout(saveTimer); saveTimer = null; saveDraft();
+      clearTimeout(saveTimer); saveTimer = null; saveDraft(); showClosest();
       const s = await orStop(getSample(), mine.signal);
       if (!s) { useBasic(n, "Claude isn't available in this view."); setStatus(""); return; }
       await orStop(libraryReady, mine.signal);
       let { list, locked } = findTemplates(n);
-      if (!list.length && templates.length) {
+      if (!list.length) list = current.flatMap((r) => r.uses || []).map((id) => byId[id]).filter(Boolean).slice(0, 4);
+      if (!list.length && templates.length && !current.length) {
         setStatus("Looking for the closest templates…");
         try { const pick = await orStop(s(R.buildPickPrompt(n, templates), { modelTier: "quick", signal: mine.signal }), mine.signal); list = pick.text.split(/[,\s]+/).map((id) => byId[id]).filter(Boolean).slice(0, 4); }
         catch (e) { if (e && e.code === "cancelled") throw e; }
       }
-      show({ mode: "writing", language: n.language, from: requestFrom }); setStatus(list.length ? "Writing the report…" : "Writing without a template…");
+      show({ mode: "writing", language: n.language, from: requestFrom, updating: !!reply, reports: current });
+      setStatus(current.length ? "Updating the report…" : list.length ? "Writing the report…" : "Writing without a template…", false, at);
       let due = false, latest = "";
       const draw = () => { due = false; if (ctl !== mine || mine.signal.aborted || view.mode !== "writing" || isStale()) return; const p = R.parse(latest); if (p.reports.length) { view.reports = p.reports; renderView(); } };
-      const prompt = R.buildPrompt(rules.length ? n : Object.assign({}, n, { recommendations: false }), list, { locked, qa, rules });
+      const prompt = R.buildPrompt(rules.length ? n : Object.assign({}, n, { recommendations: false }), list, { locked, rules, talk, current, learned });
       const res = await orStop(s(prompt, { signal: mine.signal, onText: ({ text }) => { latest = text; if (!due) { due = true; requestAnimationFrame(draw); } } }), mine.signal);
       if (mine.signal.aborted || isStale()) throw { code: "cancelled" };
-      const said = [n.exam, n.indication, n.comparison, n.technique, n.findings, n.impression].concat(qa.map((q) => q.a)).join("\n");
-      const out = R.parse(res.text, said);
+      const said = [n.exam, n.indication, n.comparison, n.technique, n.findings, n.impression].join("\n");
+      const out = R.parse(res.text, [said].concat(talk.map((t) => t.reply)).join("\n"));
       if (out.reports.length) {
-        const other = out.questions.map((q) => "Claude asks: " + q);
+        const other = [];
         if (n.recommendations && !rules.length) other.push("Follow-up guidance didn't load. Check recommendations yourself.");
         const incomplete = res.truncated || out.incomplete || out.reports.some((r) => !r.findings.length && !r.impression.length) ||
           (!out.done && !out.reports[out.reports.length - 1].impression.length);
         if (incomplete) other.unshift("The report was cut off before the end. Press Write report again.");
         const off = !n.recommendations || !rules.length;
-        show({ mode: "claude", incomplete, from: textOf(n), reports: out.reports, language: n.language, said, other, off, flags: reportFlags(out.reports, said, other, off) });
-        setStatus(incomplete ? "Incomplete report." : "Done. Read it through before you sign.", incomplete);
+        show({ mode: "claude", incomplete, from: textOf(n), reports: out.reports, questions: incomplete ? [] : out.questions.slice(0, 2), talk, language: n.language, said, other, off, flags: reportFlags(out.reports, said, other, off, talk) });
+        $("reply").value = "";
+        const kept = !incomplete && reply && learn(out.remember);
+        setStatus(incomplete ? "Incomplete report." : !reply ? "Done. Read it through before you sign." : kept ? "Updated. Your preference is saved for the next reports." : "Updated. Read it through before you sign.", incomplete, at);
       } else if (out.questions.length) {
-        show({ mode: "questions", from: textOf(n), language: n.language, asked: qa || [], questions: out.questions.slice(0, 3).map((q) => ({ q, a: "" })) });
-        setStatus("Answer the questions, then finish the report."); $("q0").focus();
+        // After a reply, the report it was about stays on screen.
+        show(current.length ? Object.assign({}, before, { questions: out.questions.slice(0, 2) }) : { mode: "questions", from: textOf(n), language: n.language, talk, questions: out.questions.slice(0, 2) });
+        if (!reply) $("reply").value = "";
+        setStatus(current.length ? "The report wasn't changed. Answer the question, then press Update report." : "Claude couldn't write a report from this alone. Answer, then press Write report.", false, microphones[2]);
       } else throw { code: res.text.trim() ? "bad_shape" : "empty_completion" };
     } catch (err) {
       if (ctl !== mine) return;
       const code = err && err.code;
-      if (UNAVAILABLE.includes(code) && !qa.length) { sample = null; useBasic(readForm(), "Claude wasn't allowed for this page."); setStatus(""); }
-      else { show(before); setStatus(code === "cancelled" ? "Stopped." : ERR[code] || ERR.upstream_error, code !== "cancelled"); }
+      if (UNAVAILABLE.includes(code) && !reply) { sample = null; useBasic(readForm(), "Claude wasn't allowed for this page."); setStatus(""); }
+      else { show(before); setStatus(code === "cancelled" ? "Stopped." : (ERR[code] || ERR.upstream_error).replace("Write report", reply ? $("answer").textContent : "Write report"), code !== "cancelled", at); }
     } finally {
       if (ctl === mine) { ctl = null; requestFrom = ""; $("go").disabled = false; $("stop").hidden = true; renderStale(); }
     }
   }
-  $("f").addEventListener("submit", (e) => { e.preventDefault(); write([]); });
-  questionsEl.addEventListener("submit", (e) => { e.preventDefault(); write((view.asked || []).concat(view.questions.map((q) => ({ q: q.q, a: q.a || "" })))); });
-  F.findings.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); write([]); } });
+  $("f").addEventListener("submit", (e) => { e.preventDefault(); write(false); });
+  questionsEl.addEventListener("submit", (e) => { e.preventDefault(); write(true); });
+  [F.findings, $("reply")].forEach((box) => box.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (box === F.findings) write(false); else if (!$("answer").disabled) write(true); }
+  }));
   $("stop").addEventListener("click", () => { if (ctl) ctl.abort(); });
   let resetting = false;
   async function reset(example) {
@@ -333,7 +373,7 @@
     microphones.forEach((m) => { m.partial.textContent = ""; });
     const n = Object.assign({ spoken: F.spoken.value, recommendations: F.recommendations.checked },
       example ? EXAMPLE_INPUT : { style: F.style.value, normals: F.normals.checked, language: F.language.value });
-    fillForm(n); saveDraft();
+    fillForm(n); saveDraft(); $("reply").value = "";
     show(example ? { mode: "example", from: textOf(readForm()), reports: [EXAMPLE_REPORT], language: "en" } : {});
     setStatus("");
     if (!example) F.findings.focus();
@@ -364,7 +404,8 @@
   /* ---------- dictation ---------- */
   const microphones = [
     { button: $("mic"), label: $("mic-label"), field: F.findings, partial: $("partial") },
-    { button: $("mic-impression"), label: $("mic-impression-label"), field: F.impression, partial: $("partial-impression") }
+    { button: $("mic-impression"), label: $("mic-impression-label"), field: F.impression, partial: $("partial-impression") },
+    { button: $("mic-reply"), label: $("mic-reply-label"), field: $("reply"), partial: $("partial-reply") }
   ];
   const MIC_ERRORS = {
     not_granted: "Allow microphone access in this page's Permissions menu, then press Dictate again.",
@@ -533,7 +574,7 @@
       $("lib-intro").textContent = n(1) + " are adapted from RSNA templates and " + n(2) + " were written with a published reporting standard as the guide. For the other " + n(3) + " no ready-made template was found, so they are standard checklists written for this tool.";
       renderLibrary(); showClosest();
       if (view.mode === "claude" && view.said != null) {
-        view.flags = reportFlags(view.reports, view.said, view.other, view.off);
+        view.flags = reportFlags(view.reports, view.said, view.other, view.off, view.talk);
         renderView();
       } else { renderBasis(); renderStale(); }
     }).catch(() => {
@@ -549,9 +590,9 @@
     const draft = loadDraft();
     if (draft) { fillForm(draft); show({}); }
     else { fillForm(EXAMPLE_INPUT); show({ mode: "example", from: textOf(readForm()), reports: [EXAMPLE_REPORT], language: "en" }); }
-    if (saved && saved.form && saved.view) { fillForm(saved.form); show(saved.view.mode === "writing" ? {} : saved.view); }
+    if (saved && saved.form && saved.view) { fillForm(saved.form); show(saved.view.mode === "writing" ? {} : saved.view); $("reply").value = saved.reply || ""; }
   }
   const hot = window.claude && window.claude.hot;
-  if (hot && typeof hot.snapshot === "function") hot.snapshot(() => ({ form: readForm(), view }));
+  if (hot && typeof hot.snapshot === "function") hot.snapshot(() => ({ form: readForm(), view, reply: $("reply").value }));
   if (hot && typeof hot.ready === "function") hot.ready(start); else start(hot && hot.data);
 })();

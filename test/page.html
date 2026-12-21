@@ -65,25 +65,56 @@ async function open(script, extra) {
   check("names the template used", p.$("basis").textContent.includes("MRI knee"));
   check("buttons are back", !p.$("go").disabled && p.$("stop").hidden);
 
+  const say = (text) => { p.$("reply").value = text; p.$("reply").dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true })); };
   p = await open(async (prompt, o, n) => (n === 1 ? "@@QUESTIONS\n- Left or right knee?\n@@END" : BLEND));
   p.type("IRM du genou. Déchirure de 9 mm."); p.$("go").click();
-  await until(() => !p.$("questions").hidden, "asks questions");
-  check("no report while questions are open", p.$("report").hidden && p.$("copy").disabled);
-  p.$("q0").value = "left"; p.$("q0").dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true })); p.$("answer").click();
-  await until(() => p.$("chip").textContent === "Blended", "finishes after the answers");
-  check("sends the answers", p.calls[1].prompt.includes("Q: Left or right knee?\nA: left"));
+  await until(() => !p.$("questions").hidden && /right knee/.test(p.$("q-list").textContent), "asks when nothing can be written");
+  check("no report while only a question came back", p.$("report").hidden && p.$("copy").disabled && p.$("answer").textContent === "Write report");
+  say("left"); p.$("answer").click();
+  await until(() => p.$("chip").textContent === "Blended", "finishes after the answer");
+  check("the closest template follows a quick Write", /MRI knee/.test(p.$("closest").textContent));
+  check("sends the answer", p.calls[1].prompt.includes("You asked: Left or right knee?\nReply: left"));
   check("says what was blended", p.$("basis").textContent.startsWith("Blended from MRI knee + MRI ankle"));
   check("an answered side is not flagged", !/left/.test(p.$("flag-list").textContent), p.$("flag-list").textContent);
 
-  p = await open(async (prompt, o, n) => (n === 1 ? "@@QUESTIONS\n- Left or right knee?\n@@END" : n === 2 ? "@@QUESTIONS\n- Size?\n@@END" : REPORT.replace("left", "right")));
+  p = await open(async (prompt, o, n) => (n === 1 ? "@@QUESTIONS\n- Which knee?\n@@END" : REPORT));
   p.type("IRM du genou."); p.$("go").click();
-  await until(() => !p.$("questions").hidden, "asks a first question");
-  p.$("q0").value = "left"; p.$("q0").dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true })); p.$("answer").click();
-  await until(() => /Size/.test(p.$("q-list").textContent) && !p.$("answer").disabled, "asks a second question");
-  p.$("q0").value = "9 mm"; p.$("q0").dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true })); p.$("answer").click();
-  await until(() => p.$("chip").textContent === "From your dictation", "finishes after two rounds");
-  check("keeps the first answer", p.calls[2].prompt.includes("A: left") && p.calls[2].prompt.includes("A: 9 mm"));
+  await until(() => !p.$("questions").hidden && !p.$("answer").disabled, "a question alone");
+  p.$("answer").click();
+  await until(() => p.$("chip").textContent === "From your dictation", "a blank answer still gives a report");
+  check("tells Claude the answer was blank", p.calls[1].prompt.includes("Reply: (blank"));
+
+  const ASK = REPORT + "\n@@QUESTIONS\n- Which side?\n@@END";
+  p = await open(async (prompt, o, n) => (n === 1 ? ASK : n === 2 ? REPORT.replace("- Medial meniscus tear.\n- Mild effusion.", "- Medial meniscus tear.") + "\n@@REMEMBER\n- Use one bullet.\n- The tear is 9 mm.\n@@END" : REPORT.replace("left", "right")));
+  p.type("IRM du genou. Déchirure de 9 mm."); p.$("go").click();
+  await until(() => p.$("chip").textContent === "From your dictation", "writes the report with its question");
+  check("the question does not block the report", /Which side/.test(p.$("q-list").textContent) && !p.$("report").hidden && !p.$("copy").disabled && !/Which side/.test(p.$("flag-list").textContent));
+  check("the conclusion is in bullets", p.$("report").querySelectorAll("ul li").length === 2);
+  p.$("answer").click(); await wait(40);
+  check("a blank reply changes nothing", p.calls.length === 1 && /stays as it is/.test(p.$("status").textContent));
+  say("left, shorter conclusion"); p.$("answer").click();
+  check("the box stays open during the update", !p.$("questions").hidden && p.$("copy").disabled);
+  await until(() => /^Updated/.test(p.$("status").textContent), "updates the report");
+  check("feedback carries the current report", p.calls[1].prompt.includes("CURRENT REPORT") && p.calls[1].prompt.includes("Reply: left, shorter conclusion"));
+  check("feedback changes the report and clears the box", !p.$("report").querySelector("ul") && !p.$("reply").value && p.$("q-box").hidden && !p.$("copy").disabled);
+  check("learns the preference but not the patient's finding", !p.$("learned").hidden && testStorage.getItem("rrw-learned-v1") === '["Use one bullet."]' && /preference is saved/.test(p.$("status").textContent));
+  say("9 mm confirmed"); p.$("answer").click();
+  await until(() => p.calls.length === 3 && !p.$("go").disabled, "updates twice");
+  check("keeps the first reply and the preference", p.calls[2].prompt.includes("Reply: left, shorter") && p.calls[2].prompt.includes("- Use one bullet."));
   check("flags a side that contradicts the answer", /says right/.test(p.$("flag-list").textContent));
+  p.$("clear").click(); await wait(40);
+  check("Clear hides the box and keeps preferences", p.$("questions").hidden && !p.$("learned").hidden);
+  p.$("learned-list").querySelector("button").click();
+  check("a preference can be removed", p.$("learned").hidden && testStorage.getItem("rrw-learned-v1") === "[]");
+
+  p = await open(async (prompt, o, n) => { if (n === 2) throw { code: "upstream_error" }; return n === 1 ? REPORT : "@@QUESTIONS\n- What size?\n@@END"; });
+  p.type("IRM du genou gauche, 9 mm."); p.$("go").click();
+  await until(() => p.$("chip").textContent === "From your dictation", "report before a failed update");
+  say("shorter"); p.$("answer").click();
+  await until(() => /press Update report/i.test(p.$("status").textContent), "explains a failed update");
+  check("a failed update keeps the report and the reply", /Complex tear/.test(p.$("report").textContent) && p.$("reply").value === "shorter" && !p.$("copy").disabled);
+  p.$("answer").click(); await until(() => /What size/.test(p.$("q-list").textContent), "a question after feedback");
+  check("a question after feedback keeps the report", /Complex tear/.test(p.$("report").textContent) && !p.$("copy").disabled);
 
   p = await open(async (prompt, o, n) => { if (n === 1) throw { code: "rate_limited" }; return REPORT; });
   p.type("IRM du genou gauche normale."); p.$("go").click();
@@ -115,7 +146,7 @@ async function open(script, extra) {
   p = await open(async () => REPORT.replace("@@END", "@@QUESTIONS\n- Which side?\n@@END"));
   p.type("IRM du genou gauche, 9 mm."); p.$("go").click();
   await until(() => p.$("chip").textContent === "From your dictation", "writes with a question");
-  check("shows a question that came with the report", /Which side\?/.test(p.$("flag-list").textContent));
+  check("shows a question that came with the report", /Which side\?/.test(p.$("q-list").textContent));
 
   p = await open(async () => REPORT.replace("\n@@CHECK\n@@END", ""));
   p.type("IRM du genou gauche, 9 mm."); p.$("go").click();
@@ -250,10 +281,10 @@ async function open(script, extra) {
   p = await open(async (prompt, opts, n) => n === 1 ? "@@QUESTIONS\n- Which side?\n@@END" : REPORT);
   p.type("MRI knee."); p.$("go").click();
   await until(() => !p.$("questions").hidden, "ask before retry after error");
-  p.$("q0").value = "Left"; p.$("q0").dispatchEvent(new frame.contentWindow.Event("input", { bubbles: true }));
+  say("Left");
   p.$("answer").click();
   await until(() => !p.$("go").disabled, "wait for answered report");
-  check("answer affects report", p.calls[1].prompt.includes("A: Left"));
+  check("answer affects report", p.calls[1].prompt.includes("Reply: Left"));
 
   const badStop = { onPartial() {}, onFinal() {}, onState(f) { badStop.state = f; },
     start: async () => badStop.state({ state: "listening" }), stop: async () => { throw new Error("failed stop"); } };
@@ -322,6 +353,12 @@ async function open(script, extra) {
   speech.start = () => Promise.reject({ code: "unavailable" });
   p.$("mic").click(); await wait(20);
   check("rejected start suggests language", !p.$("mic").hidden && /language/.test(p.$("status").textContent));
+  p = await open(async () => REPORT, { dictation: slow });
+  p.type("IRM du genou gauche, 9 mm."); p.$("go").click();
+  await until(() => p.$("chip").textContent === "From your dictation", "report before a dictated reply");
+  p.$("mic-reply").click(); p.$("answer").click();
+  await until(() => p.calls.length === 2 && !p.$("go").disabled, "sends a dictated reply");
+  check("a reply can be dictated and sent in one go", p.calls[1].prompt.includes("Reply: tear.") && p.$("findings").value === "IRM du genou gauche, 9 mm.");
   const refused = { onPartial() {}, onFinal() {}, onState(f) { refused.state = f; }, stop: async () => {}, start: () => new Promise((_, no) => { refused.no = no; }) };
   p = await open(async () => REPORT, { dictation: refused });
   p.$("mic").click(); refused.state({ state: "idle" }); refused.no({ code: "not_granted" }); await wait(20);
@@ -351,7 +388,7 @@ async function open(script, extra) {
   p.$("copy").click();
   check("plain copy includes the sentence once", copied.split(sentence).length === 2 && !/CAR|practice|added|gallbladder-polyp|<span/.test(copied));
   p.$("added").querySelectorAll("button")[1].click();
-  check("Remove drops empty list item", !p.$("report").querySelector("ol") && !/surgical/.test(p.$("report").textContent));
+  check("Remove drops empty list item", !p.$("report").querySelector("ul") && !/surgical/.test(p.$("report").textContent));
   p.$("added").querySelector("button").click(); p.$("copy").click();
   check("Remove keeps finding and updates copy", copied.endsWith("Gallbladder polyp.") && !copied.includes(sentence) && p.$("added").hidden && /No recommendations marked as added\./.test(p.$("basis").textContent));
   p.$("recommendations").click();
@@ -494,9 +531,9 @@ async function open(script, extra) {
   const silentStop = Object.assign({}, slow, { stop: async () => { await wait(90); slow.state({ state: "idle", reason: "stopped" }); } });
   p = await open(async (_, opts, n) => n === 1 ? "@@QUESTIONS\n- Which side?\n@@END" : REPORT, { dictation: silentStop });
   p.type("MRI knee."); p.$("go").click(); await until(() => !p.$("questions").hidden, "question before delayed final");
-  p.$("q0").value = "left"; input("q0"); p.$("mic").click(); p.$("answer").click();
-  p.$("q0").value = "right"; input("q0"); await wait(250);
-  check("a changed answer stops a pending request", p.calls.length === 1 && p.$("q0").value === "right" && !p.$("go").disabled);
+  say("left"); p.$("mic").click(); p.$("answer").click();
+  say("right"); await wait(250);
+  check("a changed answer stops a pending request", p.calls.length === 1 && p.$("reply").value === "right" && !p.$("go").disabled);
 
   frame.contentWindow.document.documentElement.scrollTop = 0;
   check("no sideways scrolling", frame.contentDocument.documentElement.scrollWidth <= frame.contentDocument.documentElement.clientWidth);
