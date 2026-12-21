@@ -210,7 +210,7 @@
     const same = window.RRWText.fold, added = [];
     let forgot = false, refused = false;
     list.slice(0, 3).forEach((line) => {
-      const change = /^(?:replaces?\s+#?(\d+)\s*[|:]\s*(.+)|forget\s+#?(\d+)\.?)$/i.exec(line);
+      const change = /^(?:replaces?\s+(?:saved )?(?:lesson )?#?(\d+)\s*[|:]\s*(.+)|forget\s+(?:saved )?(?:lesson )?#?(\d+)\.?)$/i.exec(line);
       const old = change && sent[(change[1] || change[3]) - 1], s = change ? change[2] : line;
       if (change && !s) { if (learned.includes(old)) { learned = learned.filter((x) => x !== old); forgot = true; } return; }
       if (s.length > 300 || !R.isGeneral(s) || window.RRWSide.hideIdentifiers(s).hidden) { refused = true; return; }

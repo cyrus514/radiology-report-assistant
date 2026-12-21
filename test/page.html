@@ -111,7 +111,7 @@ async function open(script, extra) {
   check("a preference can be removed", p.$("learned").hidden && testStorage.getItem("rrw-learned-v1") === "[]");
 
   /* feedback keeps improving the saved list */
-  const lessons = ["- “Bluetooth medius” means gluteus medius.", "- replaces 1 | Use one or two bullets.\n- replaces 2 | The tear is 9 mm.", "- forget 1", "- replaces 9 | Put the effusion last.", "- Quote file MRN 111222333."];
+  const lessons = ["- “Bluetooth medius” means gluteus medius.", "- replaces 1 | Use one or two bullets.\n- replaces 2 | The tear is 9 mm.", "- forget lesson 1", "- replaces 9 | Put the effusion last.", "- Quote file MRN 111222333."];
   p = await open(async (prompt, o, n) => REPORT + (n === 1 ? "" : "\n@@REMEMBER\n" + lessons[n - 2] + "\n@@END"), { learned: ["Use one bullet."] });
   p.type("IRM du genou. Déchirure de 9 mm."); p.$("go").click();
   await until(() => p.$("chip").textContent === "From your dictation", "writes with a saved lesson");
