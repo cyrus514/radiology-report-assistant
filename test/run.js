@@ -5,6 +5,7 @@ const json = (f) => JSON.parse(fs.readFileSync(path.join(root, f), "utf8"));
 require("../text.js");
 require("../matcher.js");
 require("../report.js");
+require("../side.js");
 const runTests = require("./tests.js");
 const { total, fails } = runTests({
   recommendations: json("data/recommendations.json"),

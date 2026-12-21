@@ -12,6 +12,7 @@
 <script src="../text.js"></script>
 <script src="../matcher.js"></script>
 <script src="../report.js"></script>
+<script src="../side.js"></script>
 <script src="tests.js"></script>
 <script>
 Promise.all(["../data/templates.json", "../data/concepts.json", "../data/sources.json", "../data/recommendations.json", "cases.json"].map((u) => fetch(u).then((r) => r.json()))).then(([templates, concepts, sources, recommendations, cases]) => {

@@ -116,4 +116,10 @@ Save-Records 'templates.json' $templates
 Save-Records 'concepts.json' $concepts
 Save-Records 'recommendations.json' $rules
 Save-Records 'sources.json' $sources
+$helper = Join-Path $root 'helper.ps1'
+if (Test-Path -LiteralPath $helper) {
+  $code = [IO.File]::ReadAllText($helper).Replace("`r`n", "`n")
+  if ($code -cmatch '[^\x09\x0A\x20-\x7E]') { throw 'helper.ps1 must stay plain ASCII.' }
+  Save-Records 'helper.json' ($code.TrimEnd().Split("`n") | ForEach-Object { '"' + $_.Replace('\', '\\').Replace('"', '\"').Replace("`t", '\t') + '"' })
+}
 "from an RSNA template: $($levels[1]); guided by a published standard: $($levels[2]); own checklist: $($levels[3])"

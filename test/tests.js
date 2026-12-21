@@ -707,6 +707,47 @@
     check("a citation next to the density is flagged", imp("Breast density ACR B. According to ACR.", "Densité mammaire B." ).some((s) => /reference/.test(s)));
     const old = rep("Normal."); delete old.added;
     same("older reports still work", R.audit(old, "Normal.", rules), []);
+    /* side window: naming the program */
+    const S = root.RRWSide, open = [{ name: "Medifilm", process: "Medifilm" }, { name: "Google Chrome", process: "chrome" }, { name: "Remote Desktop Connection", process: "mstsc" }, { name: "Microsoft Word", process: "WINWORD" }];
+    const named = (s) => S.matchApps(s, open).map((a) => a.process);
+    [["MediFilm", "Medifilm"], ["medi film", "Medifilm"], ["Médifilm.", "Medifilm"], ["média film", "Medifilm"], ["chrome", "chrome"], ["Remote desktop", "mstsc"], ["word", "WINWORD"], ["j'utilise Medifilm", "Medifilm"]]
+      .forEach(([s, want]) => same("names the program " + s, named(s)[0], want));
+    same("no words lists every program", named("").length, 4);
+    same("an unknown name finds nothing", named("PowerScribe"), []);
+
+    /* side window: identifiers */
+    const hide = (s) => S.hideIdentifiers(s);
+    ["TREM 1234 5678", "trem12345678", "514-555-0199", "(514) 555-0199", "DDN : 1961-04-12", "Né le 12 avril 1961", "née le 03/05/1970", "Date of birth: April 12, 1961",
+      "Dossier : 123456", "No de dossier 445566", "MRN 00123456", "a.b@example.com", "Nom : Tremblay, Anne", "1234-567-890"].forEach((s) => {
+      const h = hide("IRM du genou.\n" + s + "\nDéchirure de 9 mm.");
+      check("hides " + s, h.hidden >= 1 && h.text.replace(/\s+/g, " ") === "IRM du genou. Déchirure de 9 mm.", JSON.stringify(h));
+    });
+    ["Comparé au scan du 12 mars 2025.", "Nodule de 1,8 x 2,3 cm, UH 45.", "L4-L5, T12-L1. Grade 3.", "Patient de 55 ans, fumeur 40 paquets-année.", "PSA 6.2 ng/mL le 03/05/2024.", "BI-RADS 4. ACR 2017.",
+      "Implants 2019 2020 2021.", "Aorte 5000 mm2, 120-140 bpm.", "Dossier antérieur non disponible.", "Name of the exam unclear."].forEach((s) => same("keeps " + s, hide(s), { text: s, hidden: 0 }));
+
+    /* side window: when to ask */
+    const box = (text, key = "w1", state = "ok") => ({ state, key, text });
+    const follow = (...steps) => { const k = S.createTracker(); steps.forEach(([at, seen]) => { if (typeof seen === "function") seen(k); else if (seen) k.see(seen, at); else k.tick(at); }); return k; };
+    const words = "IRM du genou gauche. Déchirure.";
+    same("an empty box is quiet", follow([0, box("")], [9000]).phase, "waiting");
+    same("still dictating before the pause", follow([0, box("")], [1000, box(words)], [3000]).phase, "dictating");
+    same("asks after the pause", follow([0, box("")], [1000, box(words)], [5000]).phase, "ready");
+    same("a change restarts the pause", follow([0, box("")], [1000, box(words)], [4000, box(words + " Suite.")], [6000]).phase, "dictating");
+    same("more words after asking wait again", follow([0, box("")], [1000, box(words)], [5000], [6000, box(words + " Suite.")]).phase, "dictating");
+    same("a stray word is not a dictation", follow([0, box("")], [1000, box("Test")], [9000]).phase, "dictating");
+    same("an old report that is only opened is not a dictation", follow([0, box(words)], [9000]).phase, "found");
+    same("text added to an opened report is", follow([0, box(words)], [1000, box(words + " Addendum.")], [6000]).phase, "ready");
+    same("another exam starts over", follow([0, box("")], [1000, box(words)], [5000], [5500, box("Autre rapport déjà signé.", "w2")], [9900]).phase, "found");
+    same("a box that closes and opens starts over", follow([0, box("")], [1000, box(words)], [2000, box("", "w1", "disabled")], [3000, box(words)], [9000]).phase, "found");
+    same("a closed box holds no text", follow([0, box(words)], [1000, box("", "", "missing")]).text, "");
+    same("quiet after Not now", follow([0, box("")], [1000, box(words)], [5000], [5100, (k) => k.hush()], [9900]).phase, "waiting");
+    same("deleting everything is quiet", follow([0, box("")], [1000, box(words)], [5000], [6000, box("")], [11000]).phase, "waiting");
+    const report = "MRI\n\nFINDINGS:\n\nMeniscus: Tear.\n\nIMPRESSION:\n\nMeniscus tear.";
+    same("the inserted report is not a dictation", follow([0, box("")], [1000, box(words)], [5000], [6000, (k) => k.put(report)], [6100, box(report)], [12000]).phase, "waiting");
+    same("neither is a small correction to it", follow([0, box("")], [1000, box(words)], [6000, (k) => k.put(report)], [7000, box(report.replace("Meniscus tear.", "Meniscus tear, small."))], [12000]).phase, "waiting");
+    same("a new dictation in the same box is", follow([0, box("")], [1000, box(words)], [6000, (k) => k.put(report)], [7000, box("")], [8000, box("Scan du thorax normal, sans nodule.")], [13000]).phase, "ready");
+    same("copied text is ready at once", follow([0, box(words, "copy5")]).phase, "ready");
+    same("the next copy is another dictation", follow([0, box(words, "copy5")], [10, (k) => k.hush()], [900, box("Scan du thorax normal.", "copy6")]).phase, "ready");
     return { total, fails };
   }
   root.runTests = runTests;
